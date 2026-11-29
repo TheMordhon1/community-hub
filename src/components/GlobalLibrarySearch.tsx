@@ -462,54 +462,81 @@ export function GlobalLibrarySearch() {
     <>
       <Button variant="outline" size="sm" className="h-9 gap-2 px-3" onClick={() => setOpen(true)} aria-label="Buka pustaka pencarian">
         <Search className="h-4 w-4" />
-        <span className="hidden sm:inline">Cari pustaka</span>
+        <span className="hidden sm:inline">Cari Info</span>
       </Button>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="w-[calc(100%-1rem)] max-w-2xl overflow-hidden p-0">
-          <DialogTitle className="sr-only">Pustaka informasi warga</DialogTitle>
+          <DialogTitle className="sr-only">Info PKT</DialogTitle>
           <Command shouldFilter={false} className="rounded-xl">
-            <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder="Cari warga, rumah, acara, IPL…" />
-            <CommandList className="max-h-[min(65vh,520px)] p-2">
-              {query.trim().length >= 2 && isLoading && (
-                <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground" role="status">
-                  <LoaderCircle className="h-4 w-4 animate-spin" /> Memuat hasil
-                </div>
-              )}
-              {query.trim().length >= 2 && !isLoading && visibleResults.length === 0 && (
-                <CommandEmpty className="py-8 text-sm text-muted-foreground">
-                  {searchBatch?.failedSources ? "Sebagian sumber informasi tidak dapat dimuat." : "Tidak ada hasil yang cocok."}
-                </CommandEmpty>
-              )}
-              {groupedResults.map((group) => (
-                <CommandGroup key={group.category} heading={group.label}>
-                  {group.items.map((item) => {
-                    const Icon = group.icon;
-                    return (
-                      <CommandItem
-                        key={`${item.category}:${item.id}`}
-                        value={`${item.title} ${item.detail}`}
-                        onSelect={() => {
-                          handleOpenChange(false);
-                          navigate(item.href);
-                        }}
-                        className="gap-3 py-3"
-                      >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                          {item.category === "residents" ? <House className="h-4 w-4" /> : item.category === "complaints" ? <FileText className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{item.title}</span>
-                          {item.detail && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.detail}</span>}
-                        </span>
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              ))}
-              {searchBatch?.failedSources ? (
-                <p className="px-3 py-2 text-xs text-muted-foreground" role="status">Sebagian sumber informasi tidak dapat dimuat.</p>
-              ) : null}
-            </CommandList>
+            <CommandInput autoFocus value={query} className="border-none" onValueChange={setQuery} placeholder="Cari warga, rumah, acara, IPL…" />
+            {query.trim().length >= 2 ? (
+              <CommandList className="max-h-[min(65vh,520px)] p-2">
+                {isLoading && (
+                  <div
+                    className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                    Tunggu sebentar...
+                  </div>
+                )}
+
+                {!isLoading && visibleResults.length > 0 && (
+                  <CommandEmpty className="py-8 text-sm text-center text-muted-foreground">
+                    {searchBatch?.failedSources
+                      ? "Sebagian sumber informasi tidak dapat dimuat."
+                      : "Tidak ada hasil yang cocok."}
+                  </CommandEmpty>
+                )}
+
+                {groupedResults.map((group) => (
+                  <CommandGroup key={group.category} heading={group.label}>
+                    {group.items.map((item) => {
+                      const Icon = group.icon;
+
+                      return (
+                        <CommandItem
+                          key={`${item.category}:${item.id}`}
+                          value={`${item.title} ${item.detail}`}
+                          onSelect={() => {
+                            handleOpenChange(false);
+                            navigate(item.href);
+                          }}
+                          className="gap-3 py-3"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                            {item.category === "residents" ? (
+                              <House className="h-4 w-4" />
+                            ) : item.category === "complaints" ? (
+                              <FileText className="h-4 w-4" />
+                            ) : (
+                              <Icon className="h-4 w-4" />
+                            )}
+                          </span>
+
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">
+                              {item.title}
+                            </span>
+                            {item.detail && (
+                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                {item.detail}
+                              </span>
+                            )}
+                          </span>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                ))}
+
+                {Boolean(searchBatch?.failedSources) && (
+                  <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
+                    Sebagian sumber informasi tidak dapat dimuat.
+                  </p>
+                )}
+              </CommandList>
+            ) : null}
           </Command>
         </DialogContent>
       </Dialog>
