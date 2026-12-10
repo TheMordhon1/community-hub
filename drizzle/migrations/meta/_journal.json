@@ -36,6 +36,13 @@
       "when": 1793842983733,
       "tag": "0004_menteri_sisdigi_admin_access",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796942715250,
+      "tag": "0005_pin_security_definer_search_paths",
+      "breakpoints": true
     }
   ]
 }
