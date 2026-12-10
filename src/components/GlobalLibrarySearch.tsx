@@ -153,7 +153,7 @@ export function GlobalLibrarySearch() {
     queryFn: async () => {
       let houseIds: string[] | null = null;
       if (!canSearchAll) {
-        if (!userId) return [];
+        if (!userId) return { rows: [], houseIds: [] };
         const { data: memberships, error: membershipsError } = await supabase
           .from("house_members")
           .select("house_id")

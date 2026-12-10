@@ -1,6 +1,8 @@
+// @ts-expect-error Node's test-runner declarations are excluded from the browser app typecheck.
 import { describe, it } from "node:test";
+// @ts-expect-error Node's test-runner declarations are excluded from the browser app typecheck.
 import assert from "node:assert/strict";
-import { canSearchAllPayments, getUnpaidHouseIds } from "@/lib/search-access";
+import { canSearchAllPayments, getUnpaidHouseIds } from "./search-access";
 
 describe("global library payment search scope", () => {
   it("admin and Menteri Sistem & Digital can search all house payments", () => {
