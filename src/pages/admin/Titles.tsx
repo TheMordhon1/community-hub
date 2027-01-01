@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { DataTable } from "@/components/ui/data-table";
+import { isCoreTitle } from "@/lib/permissions";
 
 interface PengurusTitleRow {
   id: string;
@@ -77,7 +78,8 @@ const initialFormData: TitleFormData = {
 
 export default function AdminTitles() {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { canManageTitles, isInitialized, isLoading: authLoading } = useAuth();
+  const canManage = canManageTitles();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -91,12 +93,12 @@ export default function AdminTitles() {
   );
   const [formData, setFormData] = useState<TitleFormData>(initialFormData);
 
-  // Redirect non-admin users
+  // Redirect users who cannot manage titles
   useEffect(() => {
-    if (!isAdmin()) {
+    if (isInitialized && !authLoading && !canManage) {
       navigate("/dashboard");
     }
-  }, [isAdmin, navigate]);
+  }, [isInitialized, authLoading, canManage, navigate]);
 
   const { data: titles, isLoading } = useQuery({
     queryKey: ["pengurus-titles"],
@@ -260,6 +262,14 @@ export default function AdminTitles() {
   };
 
   const handleDeleteClick = (title: PengurusTitleRow) => {
+    if (isCoreTitle(title.name)) {
+      toast({
+        variant: "destructive",
+        title: "Tidak dapat dihapus",
+        description: "Jabatan inti (Ketua, Wakil Ketua, Bendahara, Sekretaris) harus selalu ada.",
+      });
+      return;
+    }
     setDeletingTitle(title);
     setIsDeleteOpen(true);
   };
@@ -286,7 +296,14 @@ export default function AdminTitles() {
       className: "min-w-[160px] whitespace-nowrap",
       render: (value: string, row: PengurusTitleRow) => (
         <div className="">
-          <p className="font-medium">{value}</p>
+          <div className="flex items-center gap-2">
+            <p className="font-medium">{value}</p>
+            {isCoreTitle(row.name) && (
+              <Badge variant="outline" className="text-[10px] py-0 h-4 border-primary/40 text-primary">
+                Jabatan Inti
+              </Badge>
+            )}
+          </div>
           {row.description && (
             <p className="text-xs text-muted-foreground line-clamp-1">
               {row.description}
@@ -339,7 +356,9 @@ export default function AdminTitles() {
           <Button
             variant="ghost"
             size="icon"
-            className="text-destructive hover:text-destructive"
+            className="text-destructive hover:text-destructive disabled:opacity-30"
+            disabled={isCoreTitle(row.name)}
+            title={isCoreTitle(row.name) ? "Jabatan inti tidak dapat dihapus" : "Hapus jabatan"}
             onClick={() => handleDeleteClick(row)}
           >
             <Trash2 className="w-4 h-4" />
@@ -457,12 +476,15 @@ export default function AdminTitles() {
                   id="name"
                   placeholder="Contoh: ketua"
                   value={formData.name}
+                  disabled={!!editingTitle && isCoreTitle(editingTitle.name)}
                   onChange={(e) =>
                     setFormData({ ...formData, name: e.target.value })
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  Kode unik untuk jabatan (huruf kecil, tanpa spasi)
+                  {editingTitle && isCoreTitle(editingTitle.name)
+                    ? "Kode jabatan inti tidak dapat diubah."
+                    : "Kode unik untuk jabatan (huruf kecil, tanpa spasi)"}
                 </p>
               </div>
 

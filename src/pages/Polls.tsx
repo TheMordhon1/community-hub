@@ -50,7 +50,8 @@ export interface PollWithVotesProps extends Poll {
 }
 
 export default function Polls() {
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManagePolls = hasAction("polls.manage");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -399,7 +400,7 @@ export default function Polls() {
             </div>
           </div>
 
-          {canManageContent() && (
+          {canManagePolls && (
             <Dialog
               open={isCreateOpen}
               onOpenChange={(open) => {
@@ -652,7 +653,7 @@ export default function Polls() {
                     index={index}
                     canVote={canVote(poll)}
                     isPollExpired={isPollExpired(poll)}
-                    canManage={canManageContent()}
+                    canManage={canManagePolls}
                     voteBlockReason={getVoteBlockReason(poll)}
                      canChangeVote={canChangeVote(poll)}
                     onVote={(optionIndex) =>
@@ -695,7 +696,7 @@ export default function Polls() {
                     index={index}
                     canVote={false}
                     isPollExpired={true}
-                    canManage={canManageContent()}
+                    canManage={canManagePolls}
                      canChangeVote={false}
                     onVote={() => {}}
                      onChangeVote={() => {}}

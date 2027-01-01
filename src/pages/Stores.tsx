@@ -22,7 +22,7 @@ import { StoreCategoryBadge } from "@/components/stores/StoreCategoryBadge";
 import { StoreStatusBadge } from "@/components/stores/StoreStatusBadge";
 
 export default function Stores() {
-  const { profile, isAdmin, isPengurus, canManageContent } = useAuth();
+  const { profile, hasAction } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -231,7 +231,7 @@ export default function Stores() {
                     </div>
                   </div>
                   
-                  {canManageContent() && store.status === "pending" && (
+                  {hasAction("stores.manage") && store.status === "pending" && (
                     <div className="flex gap-2 pt-2" onClick={(e) => e.preventDefault()}>
                       <Button size="sm" variant="default" className="flex-1 rounded-xl h-9 hover:bg-emerald-600 shadow-md shadow-emerald-100 border-none px-0" onClick={() => verifyMutation.mutate({ id: store.id, status: "approved" })}>
                         <CheckCircle className="w-3.5 h-3.5 mr-1" />Setujui

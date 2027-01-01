@@ -15,6 +15,16 @@ describe("global library payment search scope", () => {
     assert.equal(canSearchAllPayments("pengurus", "anggota", false), false);
   });
 
+  it("delegated payments actions grant search access for any active user", () => {
+    assert.equal(canSearchAllPayments("warga", null, false, ["payments.view_all"]), true);
+    assert.equal(canSearchAllPayments("warga", null, false, ["payments.verify"]), true);
+    assert.equal(canSearchAllPayments("warga", null, false, ["payments.manage"]), true);
+    assert.equal(canSearchAllPayments("warga", null, false, ["payments.export"]), true);
+    assert.equal(canSearchAllPayments("pengurus", "anggota", false, ["finance.manage"]), true);
+    assert.equal(canSearchAllPayments("warga", null, false, ["payments.reminder"]), false);
+    assert.equal(canSearchAllPayments("warga", null, false, ["events.manage"]), false);
+  });
+
   it("residents and unresolved roles cannot search all house payments", () => {
     assert.equal(canSearchAllPayments("warga", null, false), false);
     assert.equal(canSearchAllPayments(null, null, false), false);

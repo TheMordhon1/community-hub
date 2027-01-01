@@ -10,6 +10,10 @@ export function useAuth() {
     role,
     pengurusTitle,
     hasFinanceAccess,
+    activePeriodId,
+    menuPermissions,
+    actionPermissions,
+    permissionsLoaded,
     isLoading,
     isInitialized,
     setUser,
@@ -18,6 +22,7 @@ export function useAuth() {
     setIsInitialized,
     fetchProfile,
     fetchRole,
+    fetchPermissions,
     signIn,
     signUp,
     signOut,
@@ -25,6 +30,11 @@ export function useAuth() {
     isPengurus,
     isWarga,
     canManageContent,
+    hasAction,
+    hasMenu,
+    hasAnyDelegatedAccess,
+    canManageTitles,
+    canManageAccess,
   } = useAuthStore();
 
   useEffect(() => {
@@ -39,6 +49,7 @@ export function useAuth() {
           setTimeout(() => {
             fetchProfile(session.user.id);
             fetchRole(session.user.id);
+            fetchPermissions();
           }, 0);
         }
 
@@ -55,6 +66,7 @@ export function useAuth() {
       if (session?.user) {
         fetchProfile(session.user.id);
         fetchRole(session.user.id);
+        fetchPermissions();
       }
 
       setIsLoading(false);
@@ -71,15 +83,25 @@ export function useAuth() {
     role,
     pengurusTitle,
     hasFinanceAccess,
+    activePeriodId,
+    menuPermissions,
+    actionPermissions,
+    permissionsLoaded,
     isLoading,
     isInitialized,
     isAuthenticated: !!user,
     signIn,
     signUp,
     signOut,
+    fetchPermissions,
     isAdmin,
     isPengurus,
     isWarga,
     canManageContent,
+    hasAction,
+    hasMenu,
+    hasAnyDelegatedAccess,
+    canManageTitles,
+    canManageAccess,
   };
 }

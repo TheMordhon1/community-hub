@@ -156,7 +156,7 @@ function getStatusBadge(status: string) {
 }
 
 export default function Inventory() {
-  const { user, canManageContent, isAdmin } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
   const [selectedItems, setSelectedItems] = useState<Map<string, number>>(new Map());
   const [borrowNotes, setBorrowNotes] = useState("");
@@ -549,7 +549,7 @@ export default function Inventory() {
     setItemForm((prev) => ({ ...prev, image_url: "" }));
   };
 
-  const canManage = canManageContent() || isAdmin();
+  const canManage = hasAction("inventory.manage");
 
   return (
     <section className="py-6 px-4 space-y-6 pb-32">

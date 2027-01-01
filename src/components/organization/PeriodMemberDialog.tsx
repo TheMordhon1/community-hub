@@ -9,17 +9,20 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import { Check, ChevronsUpDown, Loader2, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isCoreTitle } from "@/lib/permissions";
 import type { PengurusTitle, PeriodMember } from "@/hooks/useOrganizationPeriods";
 
 interface ProfileOption {
@@ -35,6 +38,10 @@ interface PeriodMemberDialogProps {
   existingUserIds: string[];
   profiles: ProfileOption[];
   titles: PengurusTitle[];
+  titleHistory?: Record<string, string[]>;
+  canCreateTitle?: boolean;
+  isCreatingTitle?: boolean;
+  onCreateTitle?: (displayName: string) => Promise<PengurusTitle | null>;
   isSaving: boolean;
   onSubmit: (userId: string, titleId: string) => void;
 }
@@ -46,6 +53,10 @@ export function PeriodMemberDialog({
   existingUserIds,
   profiles,
   titles,
+  titleHistory = {},
+  canCreateTitle = false,
+  isCreatingTitle = false,
+  onCreateTitle,
   isSaving,
   onSubmit,
 }: PeriodMemberDialogProps) {
@@ -53,11 +64,14 @@ export function PeriodMemberDialog({
   const [userId, setUserId] = useState("");
   const [titleId, setTitleId] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [titlePickerOpen, setTitlePickerOpen] = useState(false);
+  const [titleSearch, setTitleSearch] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setUserId(member?.user_id ?? "");
     setTitleId(member?.title_id ?? "");
+    setTitleSearch("");
   }, [open, member]);
 
   const available = useMemo(() => {
@@ -65,14 +79,48 @@ export function PeriodMemberDialog({
     return profiles.filter((p) => p.id === member?.user_id || !taken.has(p.id));
   }, [profiles, existingUserIds, member]);
 
+  const { coreTitles, reusableTitles } = useMemo(() => {
+    const core: PengurusTitle[] = [];
+    const reusable: PengurusTitle[] = [];
+    titles.forEach((t) => {
+      if (isCoreTitle(t.name)) core.push(t);
+      else reusable.push(t);
+    });
+    return { coreTitles: core, reusableTitles: reusable };
+  }, [titles]);
+
+  const trimmedTitleSearch = titleSearch.trim();
+  const hasExactTitleMatch = useMemo(() => {
+    if (!trimmedTitleSearch) return true;
+    const normalized = trimmedTitleSearch.toLowerCase();
+    return titles.some(
+      (t) =>
+        t.display_name.toLowerCase() === normalized ||
+        t.name.toLowerCase() === normalized.replace(/\s+/g, "_"),
+    );
+  }, [titles, trimmedTitleSearch]);
+
   const selected = profiles.find((p) => p.id === userId);
+  const selectedTitle = titles.find((t) => t.id === titleId);
+
+  const handleQuickCreateTitle = async () => {
+    if (!onCreateTitle || !trimmedTitleSearch || isCreatingTitle) return;
+    const created = await onCreateTitle(trimmedTitleSearch);
+    if (created) {
+      setTitleId(created.id);
+      setTitleSearch("");
+      setTitlePickerOpen(false);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Ubah Jabatan" : "Tambah Pengurus"}</DialogTitle>
-          <DialogDescription>Pilih warga terdaftar dan jabatannya pada periode ini.</DialogDescription>
+          <DialogDescription>
+            Pilih warga terdaftar dan gunakan jabatan inti, jabatan yang pernah ada, atau buat nama jabatan baru.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -121,26 +169,139 @@ export function PeriodMemberDialog({
 
           <div className="space-y-2">
             <Label>Jabatan</Label>
-            <Select value={titleId} onValueChange={setTitleId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Pilih jabatan" />
-              </SelectTrigger>
-              <SelectContent>
-                {titles.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.display_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Popover open={titlePickerOpen} onOpenChange={setTitlePickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  className="w-full justify-between font-normal"
+                >
+                  <span className="truncate">
+                    {selectedTitle ? selectedTitle.display_name : "Pilih atau cari jabatan..."}
+                  </span>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start">
+                <Command>
+                  <CommandInput
+                    value={titleSearch}
+                    onValueChange={setTitleSearch}
+                    placeholder={
+                      canCreateTitle
+                        ? "Cari jabatan yang pernah ada atau ketik baru..."
+                        : "Cari jabatan..."
+                    }
+                  />
+                  <CommandList className="max-h-64">
+                    <CommandEmpty>
+                      <div className="py-2 px-3 text-center space-y-2">
+                        <p className="text-xs text-muted-foreground">Jabatan belum ditemukan.</p>
+                        {canCreateTitle && onCreateTitle && trimmedTitleSearch && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="w-full"
+                            disabled={isCreatingTitle}
+                            onClick={handleQuickCreateTitle}
+                          >
+                            {isCreatingTitle ? (
+                              <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                            ) : (
+                              <Plus className="w-3.5 h-3.5 mr-1.5" />
+                            )}
+                            Buat "{trimmedTitleSearch}"
+                          </Button>
+                        )}
+                      </div>
+                    </CommandEmpty>
+
+                    {coreTitles.length > 0 && (
+                      <CommandGroup heading="Jabatan Inti">
+                        {coreTitles.map((t) => (
+                          <CommandItem
+                            key={t.id}
+                            value={`${t.display_name} ${t.name}`}
+                            onSelect={() => {
+                              setTitleId(t.id);
+                              setTitlePickerOpen(false);
+                            }}
+                          >
+                            <Check className={cn("mr-2 h-4 w-4 shrink-0", titleId === t.id ? "opacity-100" : "opacity-0")} />
+                            <span className="truncate flex-1">{t.display_name}</span>
+                            <Badge variant="outline" className="text-[10px] py-0 h-4 ml-2 shrink-0">
+                              Inti
+                            </Badge>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+
+                    {reusableTitles.length > 0 && (
+                      <>
+                        <CommandSeparator />
+                        <CommandGroup heading="Jabatan yang Pernah Ada">
+                          {reusableTitles.map((t) => {
+                            const usedIn = titleHistory[t.id];
+                            return (
+                              <CommandItem
+                                key={t.id}
+                                value={`${t.display_name} ${t.name}`}
+                                onSelect={() => {
+                                  setTitleId(t.id);
+                                  setTitlePickerOpen(false);
+                                }}
+                              >
+                                <Check className={cn("mr-2 h-4 w-4 shrink-0", titleId === t.id ? "opacity-100" : "opacity-0")} />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate">{t.display_name}</p>
+                                  {usedIn && usedIn.length > 0 && (
+                                    <p className="text-[11px] text-muted-foreground truncate">
+                                      Pernah dipakai: {usedIn.join(", ")}
+                                    </p>
+                                  )}
+                                </div>
+                              </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                      </>
+                    )}
+
+                    {canCreateTitle && onCreateTitle && trimmedTitleSearch && !hasExactTitleMatch && (
+                      <>
+                        <CommandSeparator />
+                        <CommandGroup heading="Buat Baru">
+                          <CommandItem
+                            value={`__create__ ${trimmedTitleSearch}`}
+                            onSelect={handleQuickCreateTitle}
+                            disabled={isCreatingTitle}
+                          >
+                            {isCreatingTitle ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <Plus className="mr-2 h-4 w-4 text-primary" />
+                            )}
+                            <span>Buat jabatan baru "{trimmedTitleSearch}"</span>
+                          </CommandItem>
+                        </CommandGroup>
+                      </>
+                    )}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving || isCreatingTitle}>
             Batal
           </Button>
-          <Button onClick={() => onSubmit(userId, titleId)} disabled={isSaving || !userId || !titleId}>
+          <Button
+            onClick={() => onSubmit(userId, titleId)}
+            disabled={isSaving || isCreatingTitle || !userId || !titleId}
+          >
             {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Simpan
           </Button>

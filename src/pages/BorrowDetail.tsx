@@ -21,7 +21,7 @@ import { InventoryItemRef, BorrowRequest, BorrowItem, BorrowStatus } from "./bor
 export default function BorrowDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, canManageContent, isAdmin } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -263,7 +263,7 @@ export default function BorrowDetail() {
   }
 
   const profileMap     = new Map(profiles.map(p => [p.id, p.full_name]));
-  const canManage      = canManageContent() || isAdmin();
+  const canManage      = hasAction("inventory.manage");
   const isOwner        = user?.id === borrow.user_id;
   const isHousemate    = userHouseId && borrow.house_id === userHouseId;
   const canEdit        = borrow.status === "pending" && (isOwner || isHousemate || canManage);

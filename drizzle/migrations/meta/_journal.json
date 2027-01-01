@@ -43,6 +43,13 @@
       "when": 1796942715250,
       "tag": "0005_pin_security_definer_search_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798762619000,
+      "tag": "0006_period_access_permissions",
+      "breakpoints": true
     }
   ]
 }

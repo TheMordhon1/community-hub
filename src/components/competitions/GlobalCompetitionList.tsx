@@ -25,8 +25,8 @@ type StatusFilter = "all" | CompetitionStatus;
 
 export function GlobalCompetitionList({ canManage }: GlobalCompetitionListProps) {
   const { data: competitions, isLoading } = useAllCompetitions();
-  const { canManageContent } = useAuth();
-  const canSeeDrafts = canManageContent();
+  const { hasAction } = useAuth();
+  const canSeeDrafts = hasAction("competitions.manage");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 

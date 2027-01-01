@@ -85,12 +85,12 @@ const STATUS_LABELS = {
 
 export default function PaymentDetail() {
   const { id } = useParams();
-  const { user, isAdmin, hasFinanceAccess } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
   const awardPoints = useAwardPoints();
   const [isShareOpen, setIsShareOpen] = useState(false);
 
-  const canVerify = isAdmin() || hasFinanceAccess;
+  const canVerify = hasAction("payments.verify");
 
   const { data: payment, isLoading } = useQuery({
     queryKey: ["payment", id],

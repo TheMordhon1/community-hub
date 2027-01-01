@@ -70,7 +70,7 @@ interface HouseWithResidents extends House {
 }
 
 export default function Houses() {
-  const { canManageContent } = useAuth();
+  const { hasAction } = useAuth();
   const { toast } = useToast();
   const { naturalSort } = useNaturalSort();
   const queryClient = useQueryClient();
@@ -416,7 +416,7 @@ export default function Houses() {
     },
   ];
 
-  if (!canManageContent()) {
+  if (!hasAction("houses.manage")) {
     return (
       <div className="p-6">
         <Card>

@@ -16,7 +16,9 @@ import { useEventMutations, useEventForm } from "@/hooks/events/useEventMutation
 import type { Event, EventRsvp } from "@/types/database";
 
 export default function Events() {
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManageEvents = hasAction("events.manage");
+  const canManageCompetitions = hasAction("competitions.manage");
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") === "competitions" ? "competitions" : "events";
@@ -158,7 +160,7 @@ export default function Events() {
           <TabsContent value="events" className="space-y-6">
             <div className="flex items-center justify-between">
               <div className="flex-1" />
-              {canManageContent() && (
+              {canManageEvents && (
                 <EventFormDialog
                   isOpen={isCreateOpen}
                   onOpenChange={(open) => {
@@ -194,8 +196,8 @@ export default function Events() {
                           index={i}
                           rsvps={rsvps}
                           userId={user?.id}
-                          canEdit={canManageContent() || event.author_id === user?.id}
-                          canDelete={canManageContent() || event.author_id === user?.id}
+                          canEdit={canManageEvents || event.author_id === user?.id}
+                          canDelete={canManageEvents || event.author_id === user?.id}
                           isRsvpPending={rsvpMutation.isPending}
                           onRsvp={(id, attending) => rsvpMutation.mutate({ eventId: id, isAttending: attending })}
                           onEdit={handleEdit}
@@ -225,8 +227,8 @@ export default function Events() {
                           index={i}
                           rsvps={rsvps}
                           userId={user?.id}
-                          canEdit={canManageContent() || event.author_id === user?.id}
-                          canDelete={canManageContent() || event.author_id === user?.id}
+                          canEdit={canManageEvents || event.author_id === user?.id}
+                          canDelete={canManageEvents || event.author_id === user?.id}
                           isRsvpPending={rsvpMutation.isPending}
                           onRsvp={(id, attending) => rsvpMutation.mutate({ eventId: id, isAttending: attending })}
                           onEdit={handleEdit}
@@ -254,8 +256,8 @@ export default function Events() {
                           isPast
                           rsvps={rsvps}
                           userId={user?.id}
-                          canEdit={canManageContent() || event.author_id === user?.id}
-                          canDelete={canManageContent() || event.author_id === user?.id}
+                          canEdit={canManageEvents || event.author_id === user?.id}
+                          canDelete={canManageEvents || event.author_id === user?.id}
                           isRsvpPending={rsvpMutation.isPending}
                           onRsvp={(id, attending) => rsvpMutation.mutate({ eventId: id, isAttending: attending })}
                           onEdit={handleEdit}
@@ -271,7 +273,7 @@ export default function Events() {
 
           {/* Competitions Tab */}
           <TabsContent value="competitions" className="space-y-6">
-            <GlobalCompetitionList canManage={canManageContent()} />
+            <GlobalCompetitionList canManage={canManageCompetitions} />
           </TabsContent>
         </Tabs>
 

@@ -67,7 +67,8 @@ interface AnnouncementWithAuthor extends Announcement {
 
 export default function AnnouncementDetail() {
   const { id } = useParams();
-  const { canManageContent } = useAuth();
+  const { hasAction } = useAuth();
+  const canManageAnnouncements = hasAction("announcements.manage");
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isImageOpen, setIsImageOpen] = useState(false);
@@ -220,7 +221,7 @@ export default function AnnouncementDetail() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
-            {canManageContent() && (
+            {canManageAnnouncements && (
               <>
                 <Button
                   variant="outline"
@@ -510,7 +511,7 @@ export default function AnnouncementDetail() {
                     );
                   })()}
 
-                  {canManageContent() && readers.length > 0 && (
+                  {canManageAnnouncements && readers.length > 0 && (
                     <Popover open={showReaders} onOpenChange={setShowReaders}>
                       <PopoverTrigger asChild>
                         <button

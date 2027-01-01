@@ -70,7 +70,7 @@ interface ScheduleForm {
 export default function ScheduleDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, isAdmin, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -120,7 +120,7 @@ export default function ScheduleDetail() {
   });
 
   const canEdit = schedule
-    ? schedule.created_by === user?.id || isAdmin() || canManageContent()
+    ? schedule.created_by === user?.id || hasAction("schedules.manage")
     : false;
 
   const openEdit = () => {

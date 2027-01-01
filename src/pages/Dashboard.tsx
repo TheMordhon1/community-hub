@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileText, Calendar, MessageSquare, Vote } from "lucide-react";
+import { FileText, Calendar, MessageSquare, Vote, ShieldCheck, BadgeCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,16 +17,43 @@ import {
   usePengurusMenus,
   useAdminMenus,
 } from "@/hooks/useMenus";
+import { filterAccessibleMenus } from "@/lib/permissions";
 import { DynamicIcon } from "@/components/DynamicIcon";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Dashboard() {
-  const { profile, isAdmin, canManageContent } = useAuth();
+  const { profile, isAdmin, canManageTitles, canManageAccess, menuPermissions } = useAuth();
+  const admin = isAdmin();
+  const manageTitles = canManageTitles();
+  const manageAccess = canManageAccess();
 
   const { data: quickMenus, isLoading: quickLoading } = useQuickMenus();
   const { data: pengurusMenus, isLoading: pengurusLoading } =
     usePengurusMenus();
   const { data: adminMenus, isLoading: adminLoading } = useAdminMenus();
+
+  const extraAllowedUrls = new Set<string>();
+  if (manageTitles) extraAllowedUrls.add("/admin/titles");
+  if (manageAccess) extraAllowedUrls.add("/admin/access");
+
+  const visiblePengurusMenus = filterAccessibleMenus(
+    pengurusMenus,
+    admin,
+    menuPermissions,
+    extraAllowedUrls,
+  );
+  const visibleAdminMenus = filterAccessibleMenus(
+    adminMenus,
+    admin,
+    menuPermissions,
+    extraAllowedUrls,
+  );
+  const hasTitlesInAdminMenus = visibleAdminMenus.some(
+    (m) => m.url === "/admin/titles",
+  );
+  const hasAccessControlInAdminMenus = visibleAdminMenus.some(
+    (m) => m.url === "/admin/access",
+  );
 
   const { data: statsData, isLoading: statsLoading } = useQuery({
     queryKey: ["dashboard", "stats"],
@@ -159,7 +186,7 @@ export default function Dashboard() {
         </Card>
 
         {/* Pengurus Actions */}
-        {canManageContent() && (
+        {(pengurusLoading ? admin : visiblePengurusMenus.length > 0) && (
           <Card>
             <CardHeader>
               <CardTitle className="font-display">Menu Pengurus</CardTitle>
@@ -169,7 +196,7 @@ export default function Dashboard() {
               {pengurusLoading ? (
                 <MenuButtonSkeleton count={2} />
               ) : (
-                pengurusMenus?.map((action) => (
+                visiblePengurusMenus.map((action) => (
                   <Button
                     key={action.id}
                     variant="outline"
@@ -191,7 +218,7 @@ export default function Dashboard() {
         )}
 
         {/* Admin Actions */}
-        {isAdmin() && (
+        {(admin || manageTitles || manageAccess || visibleAdminMenus.length > 0) && (
           <Card className="border-destructive/20">
             <CardHeader>
               <CardTitle className="font-display text-destructive">
@@ -203,22 +230,48 @@ export default function Dashboard() {
               {adminLoading ? (
                 <MenuButtonSkeleton count={2} />
               ) : (
-                adminMenus?.map((action) => (
-                  <Button
-                    key={action.id}
-                    variant="outline"
-                    className="h-auto py-4 flex-col gap-2 hover:bg-slate-100"
-                    asChild
-                  >
-                    <Link to={action.url}>
-                      <DynamicIcon
-                        name={action.icon}
-                        className={`w-6 h-6 ${action.color}`}
-                      />
-                      <span>{action.title}</span>
-                    </Link>
-                  </Button>
-                ))
+                <>
+                  {visibleAdminMenus.map((action) => (
+                    <Button
+                      key={action.id}
+                      variant="outline"
+                      className="h-auto py-4 flex-col gap-2 hover:bg-slate-100"
+                      asChild
+                    >
+                      <Link to={action.url}>
+                        <DynamicIcon
+                          name={action.icon}
+                          className={`w-6 h-6 ${action.color}`}
+                        />
+                        <span>{action.title}</span>
+                      </Link>
+                    </Button>
+                  ))}
+                  {manageTitles && !hasTitlesInAdminMenus && (
+                    <Button
+                      variant="outline"
+                      className="h-auto py-4 flex-col gap-2 hover:bg-slate-100"
+                      asChild
+                    >
+                      <Link to="/admin/titles">
+                        <BadgeCheck className="w-6 h-6 text-primary" />
+                        <span>Kelola Jabatan</span>
+                      </Link>
+                    </Button>
+                  )}
+                  {manageAccess && !hasAccessControlInAdminMenus && (
+                    <Button
+                      variant="outline"
+                      className="h-auto py-4 flex-col gap-2 hover:bg-slate-100"
+                      asChild
+                    >
+                      <Link to="/admin/access">
+                        <ShieldCheck className="w-6 h-6 text-primary" />
+                        <span>Kelola Hak Akses</span>
+                      </Link>
+                    </Button>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

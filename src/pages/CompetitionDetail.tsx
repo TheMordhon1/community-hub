@@ -89,7 +89,7 @@ import { Switch } from "@/components/ui/switch";
 export default function CompetitionDetail() {
   const { id: eventId, competitionId } = useParams();
   const navigate = useNavigate();
-  const { user, canManageContent, isAdmin, pengurusTitle } = useAuth();
+  const { user, hasAction } = useAuth();
 
   const [autoRefresh, setAutoRefresh] = useState(false);
   const { data: competition, isLoading, refetch, isFetching } = useCompetitionDetails(competitionId, {
@@ -125,8 +125,7 @@ export default function CompetitionDetail() {
   const isReferee = competition?.referees?.some(
     (ref: CompetitionReferee) => ref.user_id === user?.id
   );
-  const isMenteriSistemDigital = pengurusTitle === "menteri_sisdigi";
-  const canManage = isAdmin() || isMenteriSistemDigital;
+  const canManage = hasAction("competitions.manage");
   const canModifyMatches = canManage || isReferee;
 
   const handleGenerateBracket = () => {

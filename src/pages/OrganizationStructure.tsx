@@ -40,8 +40,11 @@ import {
   CheckCircle2,
   CalendarRange,
   UserPlus,
+  ShieldCheck,
+  BadgeCheck,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
+import { isLeadershipTitle } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -49,12 +52,14 @@ import {
   getPeriodErrorMessage,
   useActivatePeriod,
   useAllProfiles,
+  useCreatePengurusTitle,
   useCreatePeriod,
   useDeletePeriod,
   useOrganizationPeriods,
   usePengurusTitles,
   usePeriodMembers,
   useRemovePeriodMember,
+  useTitleUsageHistory,
   useUpdatePeriod,
   useUpsertPeriodMember,
   type OrganizationPeriod,
@@ -69,7 +74,7 @@ type ConfirmAction =
   | { kind: "remove-member"; member: PeriodMember };
 
 export default function OrganizationStructure() {
-  const { isAdmin } = useAuth();
+  const { user, isAdmin, canManageAccess, canManageTitles } = useAuth();
   const admin = isAdmin();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -81,10 +86,19 @@ export default function OrganizationStructure() {
     periods.find((p) => p.id === requestedId) ?? activePeriod ?? periods[0] ?? null;
 
   const { data: members = [], isLoading: membersLoading } = usePeriodMembers(selectedPeriod?.id ?? null);
+  const isSelectedPeriodLeadership = members.some(
+    (m) => m.user_id === user?.id && isLeadershipTitle(m.title_name),
+  );
+  const canManageMembers = admin || isSelectedPeriodLeadership;
+  const manageAccess = canManageAccess() || isSelectedPeriodLeadership;
+  const manageTitles = canManageTitles() || isSelectedPeriodLeadership;
+
   const { data: titles = [] } = usePengurusTitles();
-  const { data: profiles = [] } = useAllProfiles(admin);
+  const { data: titleHistory = {} } = useTitleUsageHistory(canManageMembers);
+  const { data: profiles = [] } = useAllProfiles(canManageMembers);
 
   const createPeriod = useCreatePeriod();
+  const createTitle = useCreatePengurusTitle();
   const updatePeriod = useUpdatePeriod();
   const deletePeriod = useDeletePeriod();
   const activatePeriod = useActivatePeriod();
@@ -280,19 +294,37 @@ export default function OrganizationStructure() {
                 {selectedPeriod.notes && (
                   <span className="text-sm text-muted-foreground break-words basis-full sm:basis-auto">{selectedPeriod.notes}</span>
                 )}
-                {admin && (
+                {(admin || manageAccess || manageTitles) && (
                   <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto [&>button]:flex-1 sm:[&>button]:flex-none">
-                    {!selectedPeriod.is_active && (
+                    {admin && !selectedPeriod.is_active && (
                       <Button size="sm" onClick={() => setConfirm({ kind: "activate", period: selectedPeriod })}>
                         <CheckCircle2 className="w-4 h-4 mr-2" />
                         Jadikan Aktif
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setPeriodDialog({ open: true, period: selectedPeriod })}>
-                      <Pencil className="w-4 h-4 mr-2" />
-                      Ubah
-                    </Button>
-                    {!selectedPeriod.is_active && (
+                    {manageTitles && (
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to="/admin/titles">
+                          <BadgeCheck className="w-4 h-4 mr-2" />
+                          Jabatan
+                        </Link>
+                      </Button>
+                    )}
+                    {manageAccess && (
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to={`/admin/access?periode=${selectedPeriod.id}`}>
+                          <ShieldCheck className="w-4 h-4 mr-2" />
+                          Hak Akses
+                        </Link>
+                      </Button>
+                    )}
+                    {admin && (
+                      <Button size="sm" variant="outline" onClick={() => setPeriodDialog({ open: true, period: selectedPeriod })}>
+                        <Pencil className="w-4 h-4 mr-2" />
+                        Ubah
+                      </Button>
+                    )}
+                    {admin && !selectedPeriod.is_active && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -326,7 +358,7 @@ export default function OrganizationStructure() {
                 </CardDescription>
               )}
             </div>
-            {admin && selectedPeriod && (
+            {canManageMembers && selectedPeriod && (
               <Button size="sm" variant="outline" className="shrink-0" onClick={() => setMemberDialog({ open: true, member: null })}>
                 <UserPlus className="w-4 h-4 mr-2" />
                 Tambah
@@ -366,7 +398,7 @@ export default function OrganizationStructure() {
                               <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{person.title_description}</p>
                             )}
                           </div>
-                          {admin && (
+                          {canManageMembers && (
                             <div className="flex gap-1 shrink-0">
                               <Button
                                 size="icon"
@@ -425,27 +457,40 @@ export default function OrganizationStructure() {
       </div>
 
       {admin && (
-        <>
-          <PeriodFormDialog
-            open={periodDialog.open}
-            onOpenChange={(open) => setPeriodDialog((s) => ({ ...s, open }))}
-            period={periodDialog.period}
-            periods={periods}
-            defaultCopyFromId={activePeriod?.id ?? null}
-            isSaving={createPeriod.isPending || updatePeriod.isPending}
-            onSubmit={handlePeriodSubmit}
-          />
-          <PeriodMemberDialog
-            open={memberDialog.open}
-            onOpenChange={(open) => setMemberDialog((s) => ({ ...s, open }))}
-            member={memberDialog.member}
-            existingUserIds={existingUserIds}
-            profiles={profiles}
-            titles={titles}
-            isSaving={upsertMember.isPending}
-            onSubmit={handleMemberSubmit}
-          />
-        </>
+        <PeriodFormDialog
+          open={periodDialog.open}
+          onOpenChange={(open) => setPeriodDialog((s) => ({ ...s, open }))}
+          period={periodDialog.period}
+          periods={periods}
+          defaultCopyFromId={activePeriod?.id ?? null}
+          isSaving={createPeriod.isPending || updatePeriod.isPending}
+          onSubmit={handlePeriodSubmit}
+        />
+      )}
+      {canManageMembers && (
+        <PeriodMemberDialog
+          open={memberDialog.open}
+          onOpenChange={(open) => setMemberDialog((s) => ({ ...s, open }))}
+          member={memberDialog.member}
+          existingUserIds={existingUserIds}
+          profiles={profiles}
+          titles={titles}
+          titleHistory={titleHistory}
+          canCreateTitle={manageTitles}
+          isCreatingTitle={createTitle.isPending}
+          onCreateTitle={async (displayName) => {
+            try {
+              const created = await createTitle.mutateAsync(displayName);
+              toast({ title: "Jabatan baru dibuat", description: `"${created.display_name}" siap digunakan.` });
+              return created;
+            } catch (e) {
+              fail(e);
+              return null;
+            }
+          }}
+          isSaving={upsertMember.isPending}
+          onSubmit={handleMemberSubmit}
+        />
       )}
 
       <AlertDialog open={!!confirm} onOpenChange={(open) => !open && !isConfirmBusy && setConfirm(null)}>

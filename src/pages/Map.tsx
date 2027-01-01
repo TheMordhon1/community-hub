@@ -80,10 +80,10 @@ function Recenter({ center, zoom }: { center: [number, number]; zoom?: number })
 }
 
 export default function MapPage() {
-  const { user, isAdmin, isPengurus } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
   const { naturalSort } = useNaturalSort();
-  const canManageAny = isAdmin() || isPengurus();
+  const canManageAny = hasAction("houses.manage");
 
   const [selectedHouseId, setSelectedHouseId] = useState<string | null>(null);
   const [pickerHouseId, setPickerHouseId] = useState<string | null>(null);

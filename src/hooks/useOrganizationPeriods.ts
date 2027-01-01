@@ -14,6 +14,7 @@ export interface PeriodMember {
   email: string;
   phone: string | null;
   avatar_url: string | null;
+  title_name: string;
   title_display_name: string;
   title_description: string | null;
   order_index: number;
@@ -137,6 +138,7 @@ export function usePeriodMembers(periodId: string | null) {
             email: profile.email,
             phone: profile.phone,
             avatar_url: profile.avatar_url,
+            title_name: title.name,
             title_display_name: title.display_name,
             title_description: title.description,
             order_index: title.order_index ?? 0,
@@ -247,6 +249,74 @@ export function useUpsertPeriodMember() {
       if (error) throw error;
     },
     onSuccess: invalidate,
+  });
+}
+
+export function useTitleUsageHistory(enabled = true) {
+  return useQuery({
+    queryKey: ["pengurus-titles-period-history"],
+    enabled,
+    queryFn: async () => {
+      const [{ data: members, error: mErr }, { data: periods, error: pErr }] = await Promise.all([
+        supabase.from("organization_period_members").select("title_id, period_id"),
+        supabase.from("organization_periods").select("id, name"),
+      ]);
+      if (mErr) throw mErr;
+      if (pErr) throw pErr;
+
+      const periodNameById = new Map((periods ?? []).map((p) => [p.id, p.name]));
+      const historyMap: Record<string, string[]> = {};
+      (members ?? []).forEach((row) => {
+        const periodName = periodNameById.get(row.period_id);
+        if (!periodName) return;
+        const list = historyMap[row.title_id] ?? [];
+        if (!list.includes(periodName)) {
+          list.push(periodName);
+          historyMap[row.title_id] = list;
+        }
+      });
+      return historyMap;
+    },
+  });
+}
+
+export function useCreatePengurusTitle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (displayName: string) => {
+      const trimmed = displayName.trim();
+      const slug = trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9\s_]+/g, "")
+        .replace(/\s+/g, "_");
+      if (!slug) {
+        throw new Error("Nama jabatan tidak valid");
+      }
+
+      const { data: maxRow } = await supabase
+        .from("pengurus_titles")
+        .select("order_index")
+        .order("order_index", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const nextOrder = (maxRow?.order_index ?? 0) + 1;
+      const { data, error } = await supabase
+        .from("pengurus_titles")
+        .insert({
+          name: slug,
+          display_name: trimmed,
+          has_finance_access: false,
+          order_index: nextOrder,
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data as PengurusTitle;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["pengurus-titles"] });
+    },
   });
 }
 

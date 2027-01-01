@@ -78,7 +78,8 @@ const STATUS_CONFIG: Record<
 };
 
 export default function Complaints() {
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManageComplaints = hasAction("complaints.manage");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -442,14 +443,14 @@ export default function Complaints() {
           </div>
         ) : (
           <Tabs
-            defaultValue={canManageContent() ? "all" : "my"}
+            defaultValue={canManageComplaints ? "all" : "my"}
             className="space-y-4"
           >
             <TabsList>
               <TabsTrigger value="my">
                 Pengaduan Saya ({myComplaints.length})
               </TabsTrigger>
-              {canManageContent() && (
+              {canManageComplaints && (
                 <TabsTrigger value="all">
                   Semua Pengaduan ({allComplaints.length})
                 </TabsTrigger>
@@ -486,7 +487,7 @@ export default function Complaints() {
               )}
             </TabsContent>
 
-            {canManageContent() && (
+            {canManageComplaints && (
               <TabsContent value="all" className="space-y-4">
                 {allComplaints.length === 0 ? (
                   <Card className="py-12">
@@ -512,7 +513,7 @@ export default function Complaints() {
                       onEdit={handleEdit}
                       onDelete={(id) => deleteMutation.mutate(id)}
                       isDeleting={deleteMutation.isPending}
-                      isAdmin={canManageContent()}
+                      isAdmin={canManageComplaints}
                       onTogglePublic={(id, isPublic) =>
                         togglePublicMutation.mutate({
                           id,

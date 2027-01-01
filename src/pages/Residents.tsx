@@ -103,7 +103,7 @@ type OccupancyFilter = "all" | "occupied" | "empty";
 type StoreFilter = "all" | "has_store" | "no_store";
 
 export default function Residents() {
-  const { canManageContent } = useAuth();
+  const { hasAction } = useAuth();
   const queryClient = useQueryClient();
   const { naturalSort } = useNaturalSort();
   const [searchQuery, setSearchQuery] = useState("");
@@ -595,7 +595,7 @@ export default function Residents() {
                     )}
                   </div>
                 )}
-                {canManageContent() && (
+                {hasAction("residents.manage") && (
                   <Button
                     variant="outline"
                     size="sm"

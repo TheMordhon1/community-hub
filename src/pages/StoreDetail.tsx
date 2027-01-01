@@ -39,7 +39,8 @@ type CatalogItem = Tables<"store_catalog_items">;
 export default function StoreDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { profile, canManageContent } = useAuth();
+  const { profile, hasAction } = useAuth();
+  const canManageStores = hasAction("stores.manage");
   const queryClient = useQueryClient();
   const [catalogDialog, setCatalogDialog] = useState<{ open: boolean; item?: CatalogItem }>({ open: false });
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -105,7 +106,7 @@ export default function StoreDetail() {
 
   const isOwner = store?.created_by === profile?.id;
   const isHouseMember = houseMembers?.some(m => m.user_id === profile?.id);
-  const canManageStore = isOwner || isHouseMember || canManageContent();
+  const canManageStore = isOwner || isHouseMember || canManageStores;
 
   const { data: userHouseInfo } = useQuery({
     queryKey: ["user-house-info", profile?.id],
@@ -430,7 +431,7 @@ export default function StoreDetail() {
                 )}
 
                 <div className="flex flex-col gap-6 pt-5 border-t border-slate-100">
-                  {canManageContent() && (
+                  {canManageStores && (
                     <div className="space-y-3">
                       <div className="flex items-center gap-2 text-[10px] uppercase font-bold text-slate-400 tracking-wider pl-1">
                         <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />

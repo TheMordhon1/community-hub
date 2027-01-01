@@ -76,7 +76,8 @@ const ITEMS_PER_PAGE_OPTIONS = [10, 25, 50];
 const DEFAULT_ITEMS_PER_PAGE = 10;
 
 export default function Announcements() {
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManageAnnouncements = hasAction("announcements.manage");
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -453,7 +454,7 @@ export default function Announcements() {
             </div>
           </div>
           <div className="flex items-center gap-4 justify-end">
-            {canManageContent() && (
+            {canManageAnnouncements && (
               <Button asChild variant="outline" size="sm" className="mr-2">
                 <Link to="/admin/announcement-categories">
                   <Settings className="w-4 h-4 md:mr-2" />
@@ -461,7 +462,7 @@ export default function Announcements() {
                 </Link>
               </Button>
             )}
-            {canManageContent() && (
+            {canManageAnnouncements && (
               <Dialog
                 open={isCreateOpen}
                 onOpenChange={(open) => {
@@ -693,7 +694,7 @@ export default function Announcements() {
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
         ) : publishedAnnouncements.length === 0 &&
-          (!canManageContent() || draftAnnouncements.length === 0) ? (
+          (!canManageAnnouncements || draftAnnouncements.length === 0) ? (
           <Card className="py-12">
             <CardContent className="flex flex-col items-center justify-center text-center">
               <Megaphone className="w-12 h-12 text-muted-foreground mb-4" />
@@ -707,7 +708,7 @@ export default function Announcements() {
           </Card>
         ) : (
           <div className="space-y-8 mb-10">
-            {canManageContent() && draftAnnouncements.length > 0 && (
+            {canManageAnnouncements && draftAnnouncements.length > 0 && (
               <div className="space-y-3">
                 <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
                   Draft
@@ -780,7 +781,7 @@ export default function Announcements() {
 
             {publishedAnnouncements.length > 0 && (
               <div className="space-y-3">
-                {canManageContent() && draftAnnouncements.length > 0 && (
+                {canManageAnnouncements && draftAnnouncements.length > 0 && (
                   <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
                     Dipublikasikan
                   </h2>
@@ -891,7 +892,7 @@ export default function Announcements() {
                           </div>
                         </div>
 
-                        {canManageContent() && (
+                        {canManageAnnouncements && (
                           <div className="mt-4 pt-3 border-t flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
                             <Button
                               variant="ghost"

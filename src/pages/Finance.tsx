@@ -55,7 +55,7 @@ const MONTHS = [
 ];
 
 export default function Finance() {
-  const { isAdmin, hasFinanceAccess } = useAuth();
+  const { hasAction } = useAuth();
   const queryClient = useQueryClient();
 
   // ── Ledger + Filters ──────────────────────────────────────────────
@@ -80,7 +80,7 @@ export default function Finance() {
     data: FinanceRecordWithDetails | null;
   }>({ isModalOpen: false, data: null });
 
-  const canManageFinance = isAdmin() || hasFinanceAccess;
+  const canManageFinance = hasAction("finance.manage");
 
   // ── Data fetching ─────────────────────────────────────────────────
   const { data: categoriesData } = useFinanceCategories();

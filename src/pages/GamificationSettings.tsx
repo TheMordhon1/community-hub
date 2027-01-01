@@ -35,7 +35,7 @@ import { format } from "date-fns";
 import { id } from "date-fns/locale";
 
 export default function GamificationSettings() {
-  const { role } = useAuth();
+  const { hasAction } = useAuth();
   const { data: rules, isLoading: rulesLoading } = useGamificationRules();
   const { data: rewards, isLoading: rewardsLoading } = useRewardItems();
   const { data: redemptions, isLoading: redemptionsLoading } = useAllRedemptions();
@@ -51,7 +51,7 @@ export default function GamificationSettings() {
   const [isRewardDialogOpen, setIsRewardDialogOpen] = useState(false);
   const [editingReward, setEditingReward] = useState<Partial<RewardItem> | null>(null);
 
-  if (role !== "admin" && role !== "pengurus") {
+  if (!hasAction("gamification.manage")) {
     return <Navigate to="/dashboard" replace />;
   }
 

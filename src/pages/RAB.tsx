@@ -60,7 +60,8 @@ interface RabDocWithUploader extends RabDoc {
 export default function RAB() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManageRab = hasAction("rab.manage");
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -294,7 +295,7 @@ export default function RAB() {
               </p>
             </div>
           </div>
-          {canManageContent() && (
+          {canManageRab && (
             <Button onClick={handleOpenCreate}>
               <Plus className="w-4 h-4 mr-2" /> Tambah RAB
             </Button>
@@ -362,7 +363,7 @@ export default function RAB() {
                           <Download className="w-4 h-4 mr-1" /> Unduh
                         </a>
                       </Button>
-                      {canManageContent() && (
+                      {canManageRab && (
                         <>
                           <Button size="icon" variant="ghost" onClick={() => handleOpenEdit(d)}>
                             <Pencil className="w-4 h-4" />

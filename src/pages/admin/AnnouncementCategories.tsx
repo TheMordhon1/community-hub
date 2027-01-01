@@ -39,7 +39,7 @@ const initial: FormData = { name: "", order_index: 0 };
 
 export default function AnnouncementCategoriesAdmin() {
   const navigate = useNavigate();
-  const { canManageContent } = useAuth();
+  const { hasAction } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: categories, isLoading } = useAnnouncementCategories();
@@ -49,7 +49,7 @@ export default function AnnouncementCategoriesAdmin() {
   const [deleting, setDeleting] = useState<AnnouncementCategoryRow | null>(null);
   const [form, setForm] = useState<FormData>(initial);
 
-  if (!canManageContent()) {
+  if (!hasAction("announcements.manage")) {
     navigate("/dashboard");
     return null;
   }

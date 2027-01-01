@@ -66,8 +66,8 @@ import {
 } from "@/components/ui/accordion";
 
 export default function Contacts() {
-  const { isAdmin, isPengurus } = useAuth();
-  const canManage = isAdmin() || isPengurus();
+  const { hasAction } = useAuth();
+  const canManage = hasAction("contacts.manage");
   const { data: contacts, isLoading } = useContacts();
   const createContact = useCreateContact();
   const updateContact = useUpdateContact();

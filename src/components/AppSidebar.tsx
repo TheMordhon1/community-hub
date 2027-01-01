@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { User, LogOut, Database, Trophy } from "lucide-react";
+import { User, LogOut, Database, ShieldCheck, BadgeCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { ROLE_LABELS, PENGURUS_TITLE_LABELS } from "@/types/database";
+import { filterAccessibleMenus } from "@/lib/permissions";
 import {
   useSidebarAdminMenus,
   useSidebarPengurusMenus,
@@ -48,9 +49,20 @@ import {
 export function AppSidebar() {
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const location = useLocation();
-  const { profile, role, pengurusTitle, signOut, isAdmin, canManageContent } =
-    useAuth();
+  const {
+    profile,
+    role,
+    pengurusTitle,
+    signOut,
+    isAdmin,
+    canManageTitles,
+    canManageAccess,
+    menuPermissions,
+  } = useAuth();
   const { toggleSidebar, isMobile } = useSidebar();
+  const admin = isAdmin();
+  const manageTitles = canManageTitles();
+  const manageAccess = canManageAccess();
 
   const { data: mainMenus, isLoading: mainLoading } = useSidebarMainMenus();
   const { data: pengurusMenus, isLoading: pengurusLoading } =
@@ -58,6 +70,29 @@ export function AppSidebar() {
   const { data: adminMenus, isLoading: adminLoading } = useSidebarAdminMenus();
   const { data: announcementsCount = 0 } = useAnnouncementCount();
   const { data: upcomingCount = 0 } = useUpcomingEventsCount();
+
+  const extraAllowedUrls = new Set<string>();
+  if (manageTitles) extraAllowedUrls.add("/admin/titles");
+  if (manageAccess) extraAllowedUrls.add("/admin/access");
+
+  const visiblePengurusMenus = filterAccessibleMenus(
+    pengurusMenus,
+    admin,
+    menuPermissions,
+    extraAllowedUrls,
+  );
+  const visibleAdminMenus = filterAccessibleMenus(
+    adminMenus,
+    admin,
+    menuPermissions,
+    extraAllowedUrls,
+  );
+  const hasTitlesInAdminMenus = visibleAdminMenus.some(
+    (m) => m.url === "/admin/titles",
+  );
+  const hasAccessControlInAdminMenus = visibleAdminMenus.some(
+    (m) => m.url === "/admin/access",
+  );
 
   const { data: isHead = false } = useQuery({
     queryKey: ["is-kk", profile?.id],
@@ -145,7 +180,7 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {canManageContent() && (
+        {(pengurusLoading ? admin : visiblePengurusMenus.length > 0) && (
           <>
             <SidebarSeparator />
             <SidebarGroup>
@@ -156,7 +191,7 @@ export function AppSidebar() {
                     <MenuSkeleton count={2} />
                   ) : (
                     <>
-                      {pengurusMenus?.map((item) => (
+                      {visiblePengurusMenus.map((item) => (
                         <SidebarMenuItem key={item.id}>
                           <SidebarMenuButton
                             asChild
@@ -181,8 +216,7 @@ export function AppSidebar() {
           </>
         )}
 
-        {(isAdmin() ||
-          (role === "pengurus" && pengurusTitle === "menteri_sisdigi")) && (
+        {(admin || manageTitles || manageAccess || visibleAdminMenus.length > 0) && (
           <>
             <SidebarSeparator />
             <SidebarGroup>
@@ -194,7 +228,7 @@ export function AppSidebar() {
                   {adminLoading ? (
                     <MenuSkeleton count={3} />
                   ) : (
-                    adminMenus?.map((item) => (
+                    visibleAdminMenus.map((item) => (
                       <SidebarMenuItem key={item.id}>
                         <SidebarMenuButton
                           asChild
@@ -210,19 +244,51 @@ export function AppSidebar() {
                     ))
                   )}
 
+                  {manageTitles && !hasTitlesInAdminMenus && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isActive("/admin/titles")}
+                        onClick={closeSidebarOnMobile}
+                      >
+                        <Link to="/admin/titles">
+                          <BadgeCheck className="w-4 h-4 text-primary" />
+                          <span>Kelola Jabatan</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+
+                  {manageAccess && !hasAccessControlInAdminMenus && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isActive("/admin/access")}
+                        onClick={closeSidebarOnMobile}
+                      >
+                        <Link to="/admin/access">
+                          <ShieldCheck className="w-4 h-4 text-primary" />
+                          <span>Kelola Hak Akses</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+
                   {/* Hardcoded Maintenance Link for Admin */}
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActive("/admin/maintenance")}
-                      onClick={closeSidebarOnMobile}
-                    >
-                      <Link to="/admin/maintenance">
-                        <Database className="w-4 h-4 text-primary" />
-                        <span>Pemeliharaan</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  {admin && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isActive("/admin/maintenance")}
+                        onClick={closeSidebarOnMobile}
+                      >
+                        <Link to="/admin/maintenance">
+                          <Database className="w-4 h-4 text-primary" />
+                          <span>Pemeliharaan</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>

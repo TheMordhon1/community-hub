@@ -21,7 +21,8 @@ import { useAwardPoints } from "@/hooks/useGamification";
 export default function PollsDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManagePolls = hasAction("polls.manage");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const awardPoints = useAwardPoints();
@@ -224,7 +225,7 @@ export default function PollsDetail() {
           poll={poll}
           canVote={canVote(poll)}
           isPollExpired={isPollExpired(poll)}
-          canManage={canManageContent()}
+          canManage={canManagePolls}
            canChangeVote={canChangeVote(poll)}
           onVote={(optionIndex) =>
             voteMutation.mutate({ pollId: poll.id, optionIndex })

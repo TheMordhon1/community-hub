@@ -122,7 +122,7 @@ const STATUS_LABELS = {
 };
 
 export default function Payments() {
-  const { user, isAdmin, hasFinanceAccess } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
@@ -170,8 +170,16 @@ export default function Payments() {
   const [editProofFile, setEditProofFile] = useState<File | null>(null);
   const [deletePaymentId, setDeletePaymentId] = useState<string | null>(null);
 
-  // Only admin or users with finance access (bendahara) can verify
-  const canVerify = isAdmin() || hasFinanceAccess;
+  // Granular payment action permissions (active period)
+  const canViewAllPayments =
+    hasAction("payments.view_all") ||
+    hasAction("payments.verify") ||
+    hasAction("payments.manage") ||
+    hasAction("payments.export");
+  const canUploadForOther = hasAction("payments.upload_other");
+  const canManagePayments = hasAction("payments.manage");
+  const canExportPayments = hasAction("payments.export");
+  const canSendReminder = hasAction("payments.reminder");
 
   // Get user's house
   const { data: userHouse } = useQuery({
@@ -201,7 +209,7 @@ export default function Payments() {
       if (error) throw error;
       return data;
     },
-    enabled: canVerify,
+    enabled: canUploadForOther,
   });
 
   // Fetch payments
@@ -286,7 +294,7 @@ export default function Payments() {
   })();
 
   const displayPayments =
-    canVerify && bendaharaTab === "mine"
+    canViewAllPayments && bendaharaTab === "mine"
       ? sortedPayments?.filter((p) => p.house_id === userHouse?.id)
       : sortedPayments;
 
@@ -294,7 +302,7 @@ export default function Payments() {
   const submitPayment = useMutation({
     mutationFn: async () => {
       const targetHouseId =
-        canVerify && uploadMode === "other" ? selectedHouseId : userHouse?.id;
+        canUploadForOther && uploadMode === "other" ? selectedHouseId : userHouse?.id;
 
       if (!targetHouseId || !proofFile || !user) {
         throw new Error("Data tidak lengkap");
@@ -500,10 +508,10 @@ export default function Payments() {
     },
   });
 
-  // Check if user can edit/delete a payment (own pending payments or admin for any pending)
+  // Check if user can edit/delete a payment (own pending payments or delegated payments.manage)
   const canEditPayment = (payment: PaymentItem) => {
     if (payment.status !== "pending") return false;
-    return payment.submitted_by === user?.id || isAdmin();
+    return payment.submitted_by === user?.id || canManagePayments;
   };
 
   // Open edit dialog with payment data
@@ -751,28 +759,29 @@ _Paguyuban Nijuuroku_`;
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {canVerify && (
-              <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
-                      <Download className="w-4 h-4 sm:mr-2" />
-                      <span className="inline">Export</span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={exportToPDF}>
-                      <FileText className="w-4 h-4 mr-2" />
-                      Download PDF
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={exportToExcel}>
-                      <FileSpreadsheet className="w-4 h-4 mr-2" />
-                      Download Excel
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+            {canExportPayments && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Download className="w-4 h-4 sm:mr-2" />
+                    <span className="inline">Export</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={exportToPDF}>
+                    <FileText className="w-4 h-4 mr-2" />
+                    Download PDF
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportToExcel}>
+                    <FileSpreadsheet className="w-4 h-4 mr-2" />
+                    Download Excel
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
-                <Dialog open={isReminderOpen} onOpenChange={setIsReminderOpen}>
+            {canSendReminder && (
+              <Dialog open={isReminderOpen} onOpenChange={setIsReminderOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" size="sm">
                       <MessageCircle className="w-4 h-4 sm:mr-2" />
@@ -907,9 +916,8 @@ _Paguyuban Nijuuroku_`;
                         </Button>
                       </div>
                     </div>
-                  </DialogContent>
-                </Dialog>
-              </>
+                </DialogContent>
+              </Dialog>
             )}
           </div>
         </div>
@@ -1030,13 +1038,13 @@ _Paguyuban Nijuuroku_`;
           </Card>
         </div>
 
-        {(userHouse || canVerify) && (
+        {(userHouse || canUploadForOther) && (
           <Dialog
             open={isSubmitOpen}
             onOpenChange={(open) => {
               setIsSubmitOpen(open);
               if (!open) {
-                setUploadMode("self");
+                setUploadMode(userHouse ? "self" : "other");
                 setSelectedHouseId("");
               }
             }}
@@ -1054,8 +1062,8 @@ _Paguyuban Nijuuroku_`;
                 <DialogTitle>Upload Bukti Pembayaran</DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
-                {/* Tab for finance users to choose self or other house */}
-                {canVerify && (
+                {/* Tab for delegated users to choose self or other house */}
+                {canUploadForOther && (
                   <Tabs
                     value={uploadMode}
                     onValueChange={(v) => setUploadMode(v as "self" | "other")}
@@ -1068,7 +1076,7 @@ _Paguyuban Nijuuroku_`;
                 )}
 
                 {/* House selector when uploading for others */}
-                {canVerify && uploadMode === "other" && (
+                {canUploadForOther && uploadMode === "other" && (
                   <div className="space-y-2">
                     <Label>Pilih Rumah</Label>
                     <Select
@@ -1207,14 +1215,14 @@ _Paguyuban Nijuuroku_`;
         )}
 
         {/* Payments Table */}
-        {(userHouse || canVerify) && (
+        {(userHouse || canViewAllPayments) && (
           <Card className="min-w-0 max-w-full overflow-hidden">
             <CardHeader className="pb-3 flex flex-col gap-3 md:flex-row md:items-center justify-between">
               <CardTitle className="text-base sm:text-lg">
                 Daftar Pembayaran
               </CardTitle>
 
-              {canVerify && (
+              {canViewAllPayments && (
                 <Tabs
                   value={bendaharaTab}
                   onValueChange={(v) => setBendaharaTab(v as "all" | "mine")}

@@ -115,7 +115,7 @@ const defaultForm: ScheduleForm = {
 // ---------------------------------------------------------------------------
 export default function SchedulePage() {
   const navigate = useNavigate();
-  const { user, isAdmin, canManageContent } = useAuth();
+  const { user, hasAction } = useAuth();
   const queryClient = useQueryClient();
 
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -294,7 +294,7 @@ export default function SchedulePage() {
   };
 
   const canEdit = (sc: Schedule) =>
-    sc.created_by === user?.id || isAdmin() || canManageContent();
+    sc.created_by === user?.id || hasAction("schedules.manage");
 
   // Indonesian messages for react-big-calendar
   const messages = {

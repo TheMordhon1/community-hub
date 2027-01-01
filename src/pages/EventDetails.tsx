@@ -49,14 +49,14 @@ interface AttendeeWithProfile {
 
 export default function EventDetail() {
   const { id } = useParams();
-  const { user, canManageContent, isAdmin } = useAuth();
+  const { user, hasAction } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isPaymentsOpen, setIsPaymentsOpen] = useState(false);
 
-  const canManage = canManageContent() || isAdmin();
+  const canManage = hasAction("events.manage");
   const { data: competitions } = useEventCompetitions(id);
   const { data: eventPayments } = useEventHousePayments(id);
 

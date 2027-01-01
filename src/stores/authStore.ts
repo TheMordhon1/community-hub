@@ -2,6 +2,19 @@ import { create } from 'zustand';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { AppRole, PengurusTitle, Profile } from '@/types/database';
+import {
+  hasActionPermission,
+  hasMenuPermission,
+  isLeadershipTitle,
+  type ActionPermissionKey,
+} from '@/lib/permissions';
+
+interface ActivePermissionsRpcResult {
+  active_period_id: string | null;
+  is_admin: boolean;
+  menu_ids: string[];
+  action_keys: string[];
+}
 
 interface AuthState {
   user: User | null;
@@ -10,6 +23,10 @@ interface AuthState {
   role: AppRole | null;
   pengurusTitle: PengurusTitle | null;
   hasFinanceAccess: boolean;
+  activePeriodId: string | null;
+  menuPermissions: string[];
+  actionPermissions: string[];
+  permissionsLoaded: boolean;
   isLoading: boolean;
   isInitialized: boolean;
 
@@ -31,12 +48,18 @@ interface AuthState {
   // Data fetching
   fetchProfile: (userId: string) => Promise<void>;
   fetchRole: (userId: string) => Promise<void>;
+  fetchPermissions: () => Promise<void>;
 
   // Helpers
   isAdmin: () => boolean;
   isPengurus: () => boolean;
   isWarga: () => boolean;
   canManageContent: () => boolean;
+  hasAction: (action: ActionPermissionKey) => boolean;
+  hasMenu: (menuId: string) => boolean;
+  hasAnyDelegatedAccess: () => boolean;
+  canManageTitles: () => boolean;
+  canManageAccess: () => boolean;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -46,6 +69,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   role: null,
   pengurusTitle: null,
   hasFinanceAccess: false,
+  activePeriodId: null,
+  menuPermissions: [],
+  actionPermissions: [],
+  permissionsLoaded: false,
   isLoading: true,
   isInitialized: false,
 
@@ -112,6 +139,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         role: null,
         pengurusTitle: null,
         hasFinanceAccess: false,
+        activePeriodId: null,
+        menuPermissions: [],
+        actionPermissions: [],
+        permissionsLoaded: false,
         isLoading: false,
       });
       window.location.href = "/login";
@@ -159,6 +190,48 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  fetchPermissions: async () => {
+    try {
+      const rpc = supabase.rpc as unknown as (
+        fn: string,
+      ) => Promise<{ data: ActivePermissionsRpcResult | null; error: { message: string } | null }>;
+      const { data, error } = await rpc('get_my_active_permissions');
+
+      if (error) {
+        console.warn('Fetch active permissions warning:', error.message);
+        set({ permissionsLoaded: true });
+        return;
+      }
+
+      if (data) {
+        const menuIds = Array.isArray(data.menu_ids) ? data.menu_ids : [];
+        const actionKeys = Array.isArray(data.action_keys) ? data.action_keys : [];
+        const isAdminResult = Boolean(data.is_admin);
+        set({
+          activePeriodId: data.active_period_id ?? null,
+          menuPermissions: menuIds,
+          actionPermissions: actionKeys,
+          hasFinanceAccess:
+            isAdminResult ||
+            actionKeys.includes('finance.manage') ||
+            actionKeys.includes('payments.view_all') ||
+            actionKeys.includes('payments.verify'),
+          permissionsLoaded: true,
+        });
+      } else {
+        set({
+          activePeriodId: null,
+          menuPermissions: [],
+          actionPermissions: [],
+          permissionsLoaded: true,
+        });
+      }
+    } catch (err) {
+      console.error('Fetch permissions unexpected error:', err);
+      set({ permissionsLoaded: true });
+    }
+  },
+
   isAdmin: () => {
     const role = get().role;
     const title = get().pengurusTitle;
@@ -166,8 +239,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   isPengurus: () => get().role === 'pengurus',
   isWarga: () => get().role === 'warga',
+  hasAction: (action) => hasActionPermission(get().isAdmin(), get().actionPermissions, action),
+  hasMenu: (menuId) => hasMenuPermission(get().isAdmin(), get().menuPermissions, menuId),
+  hasAnyDelegatedAccess: () =>
+    get().isAdmin() ||
+    get().menuPermissions.length > 0 ||
+    get().actionPermissions.length > 0,
+  canManageTitles: () => {
+    const { isAdmin, role, pengurusTitle, hasAction } = get();
+    return (
+      isAdmin() ||
+      (role === 'pengurus' && isLeadershipTitle(pengurusTitle)) ||
+      hasAction('titles.manage')
+    );
+  },
+  canManageAccess: () => {
+    const { isAdmin, role, pengurusTitle, hasAction } = get();
+    return (
+      isAdmin() ||
+      (role === 'pengurus' && isLeadershipTitle(pengurusTitle)) ||
+      hasAction('access.manage')
+    );
+  },
   canManageContent: () => {
-    const role = get().role;
-    return role === 'admin' || role === 'pengurus';
+    const { isAdmin, actionPermissions } = get();
+    return isAdmin() || actionPermissions.length > 0;
   },
 }));

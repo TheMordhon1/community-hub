@@ -128,7 +128,8 @@ interface MatchData {
 
 export default function LiveMatches() {
   const queryClient = useQueryClient();
-  const { user, isAdmin, pengurusTitle } = useAuth();
+  const { user, hasAction } = useAuth();
+  const canManageCompetitions = hasAction("competitions.manage");
   const updateMutation = useUpdateMatch();
   const generateBracket = useGenerateBracket();
   const generateKnockout = useGenerateKnockoutFromGroups();
@@ -137,13 +138,12 @@ export default function LiveMatches() {
   const createMatch = useCreateMatch();
   const deleteMatch = useDeleteMatch();
 
-  const isMenteriSistemDigital = pengurusTitle === "menteri_sisdigi";
   const canManageMatch = (match: MatchData) => {
     if (!user) return false;
     const isRefereeOfMatch = match?.competition?.referees?.some(
       (ref) => ref.user_id === user.id
     );
-    return isAdmin() || isMenteriSistemDigital || !!isRefereeOfMatch;
+    return canManageCompetitions || !!isRefereeOfMatch;
   };
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -2391,7 +2391,7 @@ export default function LiveMatches() {
                         <Trophy className="w-5 h-5 text-primary" />
                         Klasemen {data.comp.custom_match_label || data.comp.sport_name}
                       </h3>
-                      {(isAdmin() || isMenteriSistemDigital || data.comp.referees?.some(ref => ref.user_id === user?.id)) && (
+                      {(canManageCompetitions || data.comp.referees?.some(ref => ref.user_id === user?.id)) && (
                         <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 text-xs font-semibold hover:text-primary transition-colors">
                           <Link to={`/competitions/${data.comp.id}`}>
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -2402,7 +2402,7 @@ export default function LiveMatches() {
                     </div>
                     <GroupStandings 
                       competition={mockCompetition as unknown as EventCompetitionWithDetails} 
-                      canManage={isAdmin() || isMenteriSistemDigital || data.comp.referees?.some(ref => ref.user_id === user?.id)} 
+                      canManage={canManageCompetitions || data.comp.referees?.some(ref => ref.user_id === user?.id)} 
                     />
                   </div>
                 );
@@ -2490,7 +2490,7 @@ export default function LiveMatches() {
                           competitionId={comp.id}
                           matches={compMatches}
                           competitionStages={comp.stages}
-                          canManage={isAdmin() || isMenteriSistemDigital || comp.referees?.some(ref => ref.user_id === user?.id)}
+                          canManage={canManageCompetitions || comp.referees?.some(ref => ref.user_id === user?.id)}
                           renderMatchCard={(match) => renderMatchCard(match)}
                           onUpdatePhaseLabel={(roundMatches, newLabel) => {
                             roundMatches.forEach(m => {

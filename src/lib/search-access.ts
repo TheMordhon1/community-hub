@@ -4,8 +4,18 @@ export function canSearchAllPayments(
   role: AppRole | null,
   title: PengurusTitle | null,
   hasFinanceAccess: boolean,
+  actionPermissions: readonly string[] = [],
 ): boolean {
-  return role === "admin" || title === "menteri_sisdigi" || (role === "pengurus" && hasFinanceAccess);
+  return (
+    role === "admin" ||
+    title === "menteri_sisdigi" ||
+    actionPermissions.includes("payments.view_all") ||
+    actionPermissions.includes("payments.verify") ||
+    actionPermissions.includes("payments.manage") ||
+    actionPermissions.includes("payments.export") ||
+    actionPermissions.includes("finance.manage") ||
+    (role === "pengurus" && hasFinanceAccess)
+  );
 }
 
 export function getUnpaidHouseIds(

@@ -12,6 +12,7 @@ import Dashboard from "@/pages/Dashboard";
 import AdminUsers from "@/pages/admin/Users";
 import AdminTitles from "@/pages/admin/Titles";
 import AdminMenus from "@/pages/admin/Menus";
+import AdminAccessControl from "@/pages/admin/AccessControl";
 import LandingSettings from "@/pages/admin/LandingSettings";
 import Announcements from "@/pages/Announcements";
 import AnnouncementDetail from "@/pages/AnnouncementDetail";
@@ -112,6 +113,7 @@ function AppRoutes() {
           <Route path="/inventory/borrow/:id" element={<BorrowDetail />} />
           <Route path="/admin/titles" element={<AdminTitles />} />
           <Route path="/admin/menus" element={<AdminMenus />} />
+          <Route path="/admin/access" element={<AdminAccessControl />} />
           <Route path="/admin/landing" element={<LandingSettings />} />
           <Route path="/admin/maintenance" element={<Maintenance />} />
           <Route path="/contacts" element={<Contacts />} />
