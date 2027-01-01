@@ -54,7 +54,8 @@ interface UserWithRole extends Profile {
 
 export default function AdminUsers() {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isInitialized, isLoading: authLoading, permissionsLoaded } = useAuth();
+  const admin = isAdmin();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -65,10 +66,10 @@ export default function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState<AppRole | "all">("all");
 
   useEffect(() => {
-    if (!isAdmin()) {
+    if (isInitialized && !authLoading && permissionsLoaded && !admin) {
       navigate("/dashboard");
     }
-  }, [isAdmin, navigate]);
+  }, [isInitialized, authLoading, permissionsLoaded, admin, navigate]);
 
   // Fetch dynamic pengurus titles
   const { data: pengurusTitles } = useQuery({
@@ -82,7 +83,7 @@ export default function AdminUsers() {
       if (error) throw error;
       return data as PengurusTitleRecord[];
     },
-    enabled: isAdmin(),
+    enabled: admin,
   });
 
   const { data: users, isLoading } = useQuery({
@@ -132,7 +133,7 @@ export default function AdminUsers() {
 
       return usersWithRoles;
     },
-    enabled: isAdmin(),
+    enabled: admin,
   });
 
   const updateRoleMutation = useMutation({

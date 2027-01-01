@@ -23,6 +23,7 @@ interface AuthState {
   role: AppRole | null;
   pengurusTitle: PengurusTitle | null;
   hasFinanceAccess: boolean;
+  hasAdminDelegation: boolean;
   activePeriodId: string | null;
   menuPermissions: string[];
   actionPermissions: string[];
@@ -48,7 +49,7 @@ interface AuthState {
   // Data fetching
   fetchProfile: (userId: string) => Promise<void>;
   fetchRole: (userId: string) => Promise<void>;
-  fetchPermissions: () => Promise<void>;
+  fetchPermissions: (userId?: string) => Promise<void>;
 
   // Helpers
   isAdmin: () => boolean;
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   role: null,
   pengurusTitle: null,
   hasFinanceAccess: false,
+  hasAdminDelegation: false,
   activePeriodId: null,
   menuPermissions: [],
   actionPermissions: [],
@@ -139,6 +141,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         role: null,
         pengurusTitle: null,
         hasFinanceAccess: false,
+        hasAdminDelegation: false,
         activePeriodId: null,
         menuPermissions: [],
         actionPermissions: [],
@@ -176,41 +179,70 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (data) {
         const titleData = data.pengurus_titles as { name: string; has_finance_access: boolean } | null;
-        set({
+        set((state) => ({
           role: data.role as AppRole,
           pengurusTitle: titleData?.name as PengurusTitle | null,
-          hasFinanceAccess: titleData?.has_finance_access ?? false
-        });
+          hasFinanceAccess: state.hasAdminDelegation || (titleData?.has_finance_access ?? false),
+        }));
       } else {
         // Default to warga if no role found
-        set({ role: 'warga', pengurusTitle: null, hasFinanceAccess: false });
+        set((state) => ({
+          role: 'warga',
+          pengurusTitle: null,
+          hasFinanceAccess: state.hasAdminDelegation,
+        }));
       }
     } catch (err) {
       console.error('Fetch role unexpected error:', err);
     }
   },
 
-  fetchPermissions: async () => {
+  fetchPermissions: async (userId) => {
     try {
-      const rpc = supabase.rpc as unknown as (
-        fn: string,
-      ) => Promise<{ data: ActivePermissionsRpcResult | null; error: { message: string } | null }>;
-      const { data, error } = await rpc('get_my_active_permissions');
+      const targetUserId = userId ?? get().user?.id ?? null;
+      const db = supabase as unknown as {
+        from: (table: string) => ReturnType<typeof supabase.from>;
+        rpc: (
+          fn: string,
+        ) => Promise<{ data: ActivePermissionsRpcResult | null; error: { message: string } | null }>;
+      };
 
-      if (error) {
-        console.warn('Fetch active permissions warning:', error.message);
-        set({ permissionsLoaded: true });
+      const [rpcRes, delegationRes] = await Promise.all([
+        db.rpc('get_my_active_permissions'),
+        targetUserId
+          ? db
+              .from('admin_access_delegations')
+              .select('user_id')
+              .eq('user_id', targetUserId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      const hasDirectDelegation = !delegationRes.error && Boolean(delegationRes.data);
+      if (delegationRes.error) {
+        console.warn('Fetch admin delegation warning:', delegationRes.error.message);
+      }
+
+      if (rpcRes.error) {
+        console.warn('Fetch active permissions warning:', rpcRes.error.message);
+        set((state) => ({
+          hasAdminDelegation: hasDirectDelegation,
+          hasFinanceAccess: hasDirectDelegation || state.hasFinanceAccess,
+          permissionsLoaded: true,
+        }));
         return;
       }
 
+      const data = rpcRes.data;
       if (data) {
         const menuIds = Array.isArray(data.menu_ids) ? data.menu_ids : [];
         const actionKeys = Array.isArray(data.action_keys) ? data.action_keys : [];
-        const isAdminResult = Boolean(data.is_admin);
+        const isAdminResult = Boolean(data.is_admin) || hasDirectDelegation;
         set({
           activePeriodId: data.active_period_id ?? null,
           menuPermissions: menuIds,
           actionPermissions: actionKeys,
+          hasAdminDelegation: isAdminResult,
           hasFinanceAccess:
             isAdminResult ||
             actionKeys.includes('finance.manage') ||
@@ -219,12 +251,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           permissionsLoaded: true,
         });
       } else {
-        set({
+        set((state) => ({
           activePeriodId: null,
           menuPermissions: [],
           actionPermissions: [],
+          hasAdminDelegation: hasDirectDelegation,
+          hasFinanceAccess: hasDirectDelegation || state.hasFinanceAccess,
           permissionsLoaded: true,
-        });
+        }));
       }
     } catch (err) {
       console.error('Fetch permissions unexpected error:', err);
@@ -233,9 +267,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   isAdmin: () => {
-    const role = get().role;
-    const title = get().pengurusTitle;
-    return role === 'admin' || title === 'menteri_sisdigi';
+    const { role, pengurusTitle, hasAdminDelegation } = get();
+    return role === 'admin' || pengurusTitle === 'menteri_sisdigi' || hasAdminDelegation;
   },
   isPengurus: () => get().role === 'pengurus',
   isWarga: () => get().role === 'warga',

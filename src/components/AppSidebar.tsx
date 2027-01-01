@@ -53,6 +53,7 @@ export function AppSidebar() {
     profile,
     role,
     pengurusTitle,
+    hasAdminDelegation,
     signOut,
     isAdmin,
     canManageTitles,
@@ -113,10 +114,14 @@ export function AppSidebar() {
 
   const getRoleDisplay = () => {
     if (!role) return "User";
-    if (role === "pengurus" && pengurusTitle) {
-      return PENGURUS_TITLE_LABELS[pengurusTitle];
+    const base =
+      role === "pengurus" && pengurusTitle
+        ? PENGURUS_TITLE_LABELS[pengurusTitle]
+        : ROLE_LABELS[role];
+    if (hasAdminDelegation && role !== "admin" && pengurusTitle !== "menteri_sisdigi") {
+      return `${base} • Setara Admin`;
     }
-    return ROLE_LABELS[role];
+    return base;
   };
 
   const closeSidebarOnMobile = () => {

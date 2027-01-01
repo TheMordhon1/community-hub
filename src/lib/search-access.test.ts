@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { canSearchAllPayments, getUnpaidHouseIds } from "./search-access";
 
 describe("global library payment search scope", () => {
-  it("admin and Menteri Sistem & Digital can search all house payments", () => {
+  it("admin, Menteri Sistem & Digital, and admin-delegated users can search all house payments", () => {
     assert.equal(canSearchAllPayments("admin", null, false), true);
     assert.equal(canSearchAllPayments("pengurus", "menteri_sisdigi", false), true);
+    assert.equal(canSearchAllPayments("warga", null, false, [], true), true);
   });
 
   it("only finance-enabled Pengurus can search all house payments", () => {

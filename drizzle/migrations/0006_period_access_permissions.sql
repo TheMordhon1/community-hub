@@ -133,6 +133,65 @@ CREATE TRIGGER update_period_action_permissions_updated_at
   BEFORE UPDATE ON public.period_action_permissions
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
+-- Admin-equivalent access delegations for specific users (admin-only management)
+CREATE TABLE IF NOT EXISTS public.admin_access_delegations (
+  user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  granted_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+GRANT SELECT, INSERT, DELETE ON public.admin_access_delegations TO authenticated;
+GRANT ALL ON public.admin_access_delegations TO service_role;
+ALTER TABLE public.admin_access_delegations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admins and self can view admin delegations" ON public.admin_access_delegations;
+CREATE POLICY "Admins and self can view admin delegations"
+  ON public.admin_access_delegations FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.has_role(auth.uid(), 'admin'::app_role)
+  );
+
+DROP POLICY IF EXISTS "Only admins can grant admin delegations" ON public.admin_access_delegations;
+CREATE POLICY "Only admins can grant admin delegations"
+  ON public.admin_access_delegations FOR INSERT TO authenticated
+  WITH CHECK (public.has_role(auth.uid(), 'admin'::app_role));
+
+DROP POLICY IF EXISTS "Only admins can revoke admin delegations" ON public.admin_access_delegations;
+CREATE POLICY "Only admins can revoke admin delegations"
+  ON public.admin_access_delegations FOR DELETE TO authenticated
+  USING (public.has_role(auth.uid(), 'admin'::app_role));
+
+-- Extend public.has_role so admin-delegated users get full admin-equivalent access across all RLS policies
+CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role app_role)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.user_roles
+    WHERE user_id = _user_id
+      AND role = _role
+  )
+  OR (
+    _role = 'admin'::app_role
+    AND (
+      public.is_menteri_sisdigi(_user_id)
+      OR EXISTS (
+        SELECT 1
+        FROM public.admin_access_delegations aad
+        WHERE aad.user_id = _user_id
+      )
+    )
+  );
+END;
+$function$;
+
 -- Permission evaluation functions (active period + admin override)
 CREATE OR REPLACE FUNCTION public.has_action_permission(_user_id uuid, _action_key text)
 RETURNS boolean
@@ -748,22 +807,6 @@ BEGIN
     EXECUTE 'DROP POLICY IF EXISTS "Admins and Pengurus can manage point redemptions" ON public.point_redemptions';
     EXECUTE 'CREATE POLICY "Admins and Pengurus can manage point redemptions" ON public.point_redemptions FOR ALL TO authenticated USING (public.has_action_permission(auth.uid(), ''gamification.manage'')) WITH CHECK (public.has_action_permission(auth.uid(), ''gamification.manage''))';
   END IF;
-  -- Backfill title & access management for Ketua and Wakil Ketua in the active period
-  INSERT INTO public.period_action_permissions (period_id, title_id, action_key)
-  SELECT _active_period_id, pt.id, ak
-  FROM public.pengurus_titles pt
-  CROSS JOIN unnest(ARRAY['titles.manage', 'access.manage']) AS ak
-  WHERE pt.name IN ('ketua', 'wakil_ketua')
-  ON CONFLICT DO NOTHING;
-
-  INSERT INTO public.period_menu_permissions (period_id, title_id, menu_id)
-  SELECT _active_period_id, pt.id, m.id
-  FROM public.pengurus_titles pt
-  CROSS JOIN public.menus m
-  WHERE pt.name IN ('ketua', 'wakil_ketua')
-    AND m.is_active = true
-    AND m.url IN ('/admin/titles', '/admin/access')
-  ON CONFLICT DO NOTHING;
 END $$;
 
 -- Seed admin menu entry for Kelola Hak Akses if missing
@@ -780,6 +823,49 @@ SELECT
 WHERE NOT EXISTS (
   SELECT 1 FROM public.menus WHERE url = '/admin/access'
 );
+
+-- Fix legacy functions/policies that checked user_roles directly instead of has_role / has_action_permission
+DO $$
+BEGIN
+  IF to_regclass('public.schedules') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Admins and pengurus can update schedules" ON public.schedules';
+    EXECUTE 'DROP POLICY IF EXISTS "Admins and pengurus can delete schedules" ON public.schedules';
+    EXECUTE 'CREATE POLICY "Admins and pengurus can update schedules" ON public.schedules FOR UPDATE TO authenticated USING (auth.uid() = created_by OR public.has_action_permission(auth.uid(), ''schedules.manage''))';
+    EXECUTE 'CREATE POLICY "Admins and pengurus can delete schedules" ON public.schedules FOR DELETE TO authenticated USING (auth.uid() = created_by OR public.has_action_permission(auth.uid(), ''schedules.manage''))';
+  END IF;
+
+  IF to_regclass('public.app_settings') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Admins and Pengurus can manage app settings" ON public.app_settings';
+    EXECUTE 'CREATE POLICY "Admins and Pengurus can manage app settings" ON public.app_settings FOR ALL TO authenticated USING (public.has_role(auth.uid(), ''admin''::app_role) OR public.has_action_permission(auth.uid(), ''gamification.manage'')) WITH CHECK (public.has_role(auth.uid(), ''admin''::app_role) OR public.has_action_permission(auth.uid(), ''gamification.manage''))';
+  END IF;
+
+  IF to_regclass('public.match_participants') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Admins and pengurus can manage match participants" ON public.match_participants';
+    EXECUTE 'CREATE POLICY "Admins and pengurus can manage match participants" ON public.match_participants FOR ALL TO authenticated USING (public.has_action_permission(auth.uid(), ''competitions.manage'')) WITH CHECK (public.has_action_permission(auth.uid(), ''competitions.manage''))';
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.update_menu_orders(p_orders jsonb)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  item jsonb;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin'::app_role) THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  FOR item IN SELECT * FROM jsonb_array_elements(p_orders)
+  LOOP
+    UPDATE public.menus
+    SET order_index = (item->>'order_index')::integer
+    WHERE id = (item->>'id')::uuid;
+  END LOOP;
+END;
+$$;
 
 -- Backfill active period permissions so existing pengurus retain their current access
 DO $$
@@ -858,3 +944,5 @@ BEGIN
     AND m.url IN ('/admin/titles', '/admin/access')
   ON CONFLICT DO NOTHING;
 END $$;
+
+NOTIFY pgrst, 'reload schema';

@@ -214,6 +214,59 @@ export function useBulkSetTargetPermissions() {
   });
 }
 
+export interface AdminAccessDelegationRow {
+  user_id: string;
+  granted_by: string | null;
+  created_at: string;
+}
+
+export function useAdminAccessDelegations(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin-access-delegations"],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("admin_access_delegations")
+        .select("user_id, granted_by, created_at");
+      if (error) throw error;
+      return (data ?? []) as unknown as AdminAccessDelegationRow[];
+    },
+  });
+}
+
+export function useToggleAdminAccessDelegation() {
+  const queryClient = useQueryClient();
+  const fetchPermissions = useAuthStore((s) => s.fetchPermissions);
+  const currentUserId = useAuthStore((s) => s.user?.id ?? null);
+
+  return useMutation({
+    mutationFn: async ({
+      userId,
+      enabled,
+    }: {
+      userId: string;
+      enabled: boolean;
+    }) => {
+      if (enabled) {
+        const { error } = await db
+          .from("admin_access_delegations")
+          .insert({ user_id: userId, granted_by: currentUserId } as never);
+        if (error) throw error;
+      } else {
+        const { error } = await db
+          .from("admin_access_delegations")
+          .delete()
+          .eq("user_id", userId);
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-access-delegations"] });
+      fetchPermissions();
+    },
+  });
+}
+
 export function useCopyPeriodPermissions() {
   const queryClient = useQueryClient();
   const fetchPermissions = useAuthStore((s) => s.fetchPermissions);

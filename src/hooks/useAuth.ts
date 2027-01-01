@@ -2,6 +2,73 @@ import { useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 
+let authInitPromise: Promise<void> | null = null;
+let authListenerBound = false;
+
+async function hydrateUserSession(userId: string) {
+  const { fetchProfile, fetchRole, fetchPermissions } = useAuthStore.getState();
+  await Promise.all([
+    fetchProfile(userId),
+    fetchRole(userId),
+    fetchPermissions(userId),
+  ]);
+}
+
+function ensureAuthInitialized() {
+  if (!authListenerBound) {
+    authListenerBound = true;
+    supabase.auth.onAuthStateChange((_event, session) => {
+      const store = useAuthStore.getState();
+      store.setSession(session);
+      store.setUser(session?.user ?? null);
+
+      if (session?.user) {
+        // Defer Supabase calls with setTimeout to avoid auth lock deadlock
+        setTimeout(() => {
+          void hydrateUserSession(session.user.id).finally(() => {
+            useAuthStore.getState().setIsLoading(false);
+            useAuthStore.getState().setIsInitialized(true);
+          });
+        }, 0);
+      } else {
+        useAuthStore.setState({
+          profile: null,
+          role: null,
+          pengurusTitle: null,
+          hasFinanceAccess: false,
+          hasAdminDelegation: false,
+          activePeriodId: null,
+          menuPermissions: [],
+          actionPermissions: [],
+          permissionsLoaded: true,
+          isLoading: false,
+          isInitialized: true,
+        });
+      }
+    });
+  }
+
+  if (!authInitPromise) {
+    authInitPromise = supabase.auth
+      .getSession()
+      .then(async ({ data: { session } }) => {
+        const store = useAuthStore.getState();
+        store.setSession(session);
+        store.setUser(session?.user ?? null);
+
+        if (session?.user) {
+          await hydrateUserSession(session.user.id);
+        } else {
+          useAuthStore.setState({ permissionsLoaded: true });
+        }
+      })
+      .finally(() => {
+        useAuthStore.getState().setIsLoading(false);
+        useAuthStore.getState().setIsInitialized(true);
+      });
+  }
+}
+
 export function useAuth() {
   const {
     user,
@@ -10,18 +77,13 @@ export function useAuth() {
     role,
     pengurusTitle,
     hasFinanceAccess,
+    hasAdminDelegation,
     activePeriodId,
     menuPermissions,
     actionPermissions,
     permissionsLoaded,
     isLoading,
     isInitialized,
-    setUser,
-    setSession,
-    setIsLoading,
-    setIsInitialized,
-    fetchProfile,
-    fetchRole,
     fetchPermissions,
     signIn,
     signUp,
@@ -38,42 +100,7 @@ export function useAuth() {
   } = useAuthStore();
 
   useEffect(() => {
-    // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-
-        // Defer Supabase calls with setTimeout to avoid deadlock
-        if (session?.user) {
-          setTimeout(() => {
-            fetchProfile(session.user.id);
-            fetchRole(session.user.id);
-            fetchPermissions();
-          }, 0);
-        }
-
-        setIsLoading(false);
-        setIsInitialized(true);
-      }
-    );
-
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-
-      if (session?.user) {
-        fetchProfile(session.user.id);
-        fetchRole(session.user.id);
-        fetchPermissions();
-      }
-
-      setIsLoading(false);
-      setIsInitialized(true);
-    });
-
-    return () => subscription.unsubscribe();
+    ensureAuthInitialized();
   }, []);
 
   return {
@@ -83,6 +110,7 @@ export function useAuth() {
     role,
     pengurusTitle,
     hasFinanceAccess,
+    hasAdminDelegation,
     activePeriodId,
     menuPermissions,
     actionPermissions,

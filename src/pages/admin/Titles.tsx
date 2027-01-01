@@ -78,7 +78,7 @@ const initialFormData: TitleFormData = {
 
 export default function AdminTitles() {
   const navigate = useNavigate();
-  const { canManageTitles, isInitialized, isLoading: authLoading } = useAuth();
+  const { canManageTitles, isInitialized, isLoading: authLoading, permissionsLoaded } = useAuth();
   const canManage = canManageTitles();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -95,10 +95,10 @@ export default function AdminTitles() {
 
   // Redirect users who cannot manage titles
   useEffect(() => {
-    if (isInitialized && !authLoading && !canManage) {
+    if (isInitialized && !authLoading && permissionsLoaded && !canManage) {
       navigate("/dashboard");
     }
-  }, [isInitialized, authLoading, canManage, navigate]);
+  }, [isInitialized, authLoading, permissionsLoaded, canManage, navigate]);
 
   const { data: titles, isLoading } = useQuery({
     queryKey: ["pengurus-titles"],

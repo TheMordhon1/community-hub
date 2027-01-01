@@ -100,11 +100,18 @@ export function GlobalLibrarySearch() {
   const role = useAuthStore((state) => state.role);
   const pengurusTitle = useAuthStore((state) => state.pengurusTitle);
   const hasFinanceAccess = useAuthStore((state) => state.hasFinanceAccess);
+  const hasAdminDelegation = useAuthStore((state) => state.hasAdminDelegation);
   const actionPermissions = useAuthStore((state) => state.actionPermissions);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const userId = user?.id ?? null;
-  const canSearchAll = canSearchAllPayments(role, pengurusTitle, hasFinanceAccess, actionPermissions);
+  const canSearchAll = canSearchAllPayments(
+    role,
+    pengurusTitle,
+    hasFinanceAccess,
+    actionPermissions,
+    hasAdminDelegation,
+  );
   const roleReady = role !== null;
 
   useEffect(() => {
@@ -183,7 +190,7 @@ export function GlobalLibrarySearch() {
   });
 
   const { data: searchBatch, isFetching: isSearching } = useQuery({
-    queryKey: ["library-search", "text", userId, role, pengurusTitle, hasFinanceAccess, actionPermissions, debouncedQuery],
+    queryKey: ["library-search", "text", userId, role, pengurusTitle, hasFinanceAccess, hasAdminDelegation, actionPermissions, debouncedQuery],
     enabled: searchEnabled,
     staleTime: 30_000,
     queryFn: async (): Promise<LibrarySearchBatch> => {

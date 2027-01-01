@@ -5,10 +5,12 @@ export function canSearchAllPayments(
   title: PengurusTitle | null,
   hasFinanceAccess: boolean,
   actionPermissions: readonly string[] = [],
+  hasAdminDelegation = false,
 ): boolean {
   return (
     role === "admin" ||
     title === "menteri_sisdigi" ||
+    hasAdminDelegation ||
     actionPermissions.includes("payments.view_all") ||
     actionPermissions.includes("payments.verify") ||
     actionPermissions.includes("payments.manage") ||

@@ -25,10 +25,12 @@ import {
   usePeriodMembers,
 } from "@/hooks/useOrganizationPeriods";
 import {
+  useAdminAccessDelegations,
   useBulkSetTargetPermissions,
   useCopyPeriodPermissions,
   usePeriodActionPermissions,
   usePeriodMenuPermissions,
+  useToggleAdminAccessDelegation,
   useTogglePeriodActionPermission,
   useTogglePeriodMenuPermission,
   type PermissionTarget,
@@ -82,7 +84,16 @@ const ACTION_GROUPS = Array.from(
 );
 
 export default function AdminAccessControl() {
-  const { user, canManageAccess, isInitialized, isLoading: authLoading } = useAuth();
+  const {
+    user,
+    role,
+    isAdmin,
+    canManageAccess,
+    isInitialized,
+    isLoading: authLoading,
+    permissionsLoaded,
+  } = useAuth();
+  const isCurrentUserAdmin = isAdmin();
   const baseCanManage = canManageAccess();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,11 +127,18 @@ export default function AdminAccessControl() {
   const { data: actionPerms = [], isLoading: actionPermsLoading } = usePeriodActionPermissions(
     selectedPeriod?.id ?? null,
   );
+  const { data: adminDelegations = [] } = useAdminAccessDelegations(isCurrentUserAdmin);
 
   const toggleMenuMutation = useTogglePeriodMenuPermission();
   const toggleActionMutation = useTogglePeriodActionPermission();
+  const toggleAdminDelegationMutation = useToggleAdminAccessDelegation();
   const bulkSetMutation = useBulkSetTargetPermissions();
   const copyPeriodMutation = useCopyPeriodPermissions();
+
+  const adminDelegatedUserIds = useMemo(
+    () => new Set(adminDelegations.map((d) => d.user_id)),
+    [adminDelegations],
+  );
 
   // Delegatable menus: active pengurus & admin menus (excluding strictly admin-only /admin/access)
   const delegatableMenus = useMemo(() => {
@@ -160,12 +178,18 @@ export default function AdminAccessControl() {
     const periodMemberUserIds = new Set(periodMembers.map((m) => m.user_id));
 
     return [...list].sort((a, b) => {
-      const aScore = (userIdsWithDirectPerms.has(a.id) ? 2 : 0) + (periodMemberUserIds.has(a.id) ? 1 : 0);
-      const bScore = (userIdsWithDirectPerms.has(b.id) ? 2 : 0) + (periodMemberUserIds.has(b.id) ? 1 : 0);
+      const aScore =
+        (adminDelegatedUserIds.has(a.id) ? 4 : 0) +
+        (userIdsWithDirectPerms.has(a.id) ? 2 : 0) +
+        (periodMemberUserIds.has(a.id) ? 1 : 0);
+      const bScore =
+        (adminDelegatedUserIds.has(b.id) ? 4 : 0) +
+        (userIdsWithDirectPerms.has(b.id) ? 2 : 0) +
+        (periodMemberUserIds.has(b.id) ? 1 : 0);
       if (aScore !== bScore) return bScore - aScore;
       return a.full_name.localeCompare(b.full_name);
     });
-  }, [profiles, userSearch, menuPerms, actionPerms, periodMembers]);
+  }, [profiles, userSearch, menuPerms, actionPerms, periodMembers, adminDelegatedUserIds]);
 
   const effectiveUserId = selectedUserId ?? filteredProfiles[0]?.id ?? null;
   const selectedProfile = profiles.find((p) => p.id === effectiveUserId) ?? null;
@@ -183,8 +207,12 @@ export default function AdminAccessControl() {
   const isSelectedTitleFullAdmin =
     mode === "title" && selectedTitle?.name === "menteri_sisdigi";
 
+  const isSelectedUserDelegatedAdmin =
+    mode === "user" && !!effectiveUserId && adminDelegatedUserIds.has(effectiveUserId);
+
   const isSelectedUserFullAdmin =
-    mode === "user" && selectedUserPeriodMember?.title_name === "menteri_sisdigi";
+    mode === "user" &&
+    (selectedUserPeriodMember?.title_name === "menteri_sisdigi" || isSelectedUserDelegatedAdmin);
 
   const targetMenuSet = useMemo(() => {
     if (!activeTarget) return new Set<string>();
@@ -262,7 +290,7 @@ export default function AdminAccessControl() {
     [periodMembers],
   );
 
-  if (!isInitialized || authLoading || (!baseCanManage && (periodsLoading || membersLoading))) {
+  if (!isInitialized || authLoading || !permissionsLoaded || (!baseCanManage && (periodsLoading || membersLoading))) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -402,9 +430,33 @@ export default function AdminAccessControl() {
     );
   };
 
+  const handleToggleAdminDelegation = (userId: string, nextChecked: boolean) => {
+    toggleAdminDelegationMutation.mutate(
+      { userId, enabled: nextChecked },
+      {
+        onSuccess: () => {
+          toast({
+            title: nextChecked ? "Akses setara admin diberikan" : "Akses setara admin dicabut",
+            description: nextChecked
+              ? "Pengguna kini memiliki seluruh hak akses setara admin di aplikasi dan database."
+              : "Pengguna kembali mengikuti hak akses jabatan atau delegasi per periode.",
+          });
+        },
+        onError: (err) => {
+          toast({
+            variant: "destructive",
+            title: "Gagal memperbarui akses admin",
+            description: err instanceof Error ? err.message : "Terjadi kesalahan",
+          });
+        },
+      },
+    );
+  };
+
   const isBusy =
     toggleMenuMutation.isPending ||
     toggleActionMutation.isPending ||
+    toggleAdminDelegationMutation.isPending ||
     bulkSetMutation.isPending;
 
   const isMatrixLoading =
@@ -653,6 +705,11 @@ export default function AdminAccessControl() {
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">{person.full_name}</p>
                           <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                            {adminDelegatedUserIds.has(person.id) && (
+                              <Badge variant="default" className="text-[10px] py-0 h-4">
+                                Setara Admin
+                              </Badge>
+                            )}
                             {member && (
                               <Badge variant="outline" className="text-[10px] py-0 h-4">
                                 {member.title_display_name}
@@ -727,18 +784,76 @@ export default function AdminAccessControl() {
                       Pilih periode dan target untuk mengatur hak akses.
                     </p>
                   ) : isSelectedTitleFullAdmin || isSelectedUserFullAdmin ? (
-                    <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 flex items-start gap-3">
-                      <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                      <div className="space-y-1 text-sm">
-                        <p className="font-semibold">Akses Penuh (Setara Admin)</p>
-                        <p className="text-muted-foreground">
-                          Jabatan <span className="font-medium text-foreground">Menteri Sistem & Digital</span>{" "}
-                          otomatis memiliki seluruh akses menu dan aksi modul layaknya Super Admin, sehingga tidak perlu didelegasikan manual.
-                        </p>
+                    <div className="space-y-4">
+                      {mode === "user" && isCurrentUserAdmin && selectedProfile && selectedUserPeriodMember?.title_name !== "menteri_sisdigi" && (
+                        <div className="flex items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                          <div className="space-y-1 min-w-0">
+                            <p className="text-sm font-semibold flex items-center gap-2">
+                              <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                              Akses Setara Admin
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Pengguna ini diberi akses penuh setara Super Admin (seluruh menu, aksi modul, dan RLS database).
+                              {selectedProfile.id === user?.id && role !== "admin"
+                                ? " Anda tidak dapat mencabut delegasi admin milik sendiri."
+                                : ""}
+                            </p>
+                          </div>
+                          <Switch
+                            checked={isSelectedUserDelegatedAdmin}
+                            disabled={
+                              isBusy ||
+                              (selectedProfile.id === user?.id && role !== "admin")
+                            }
+                            onCheckedChange={(checked) =>
+                              handleToggleAdminDelegation(selectedProfile.id, checked)
+                            }
+                            aria-label={`Akses setara admin untuk ${selectedProfile.full_name}`}
+                          />
+                        </div>
+                      )}
+
+                      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 flex items-start gap-3">
+                        <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                        <div className="space-y-1 text-sm">
+                          <p className="font-semibold">Akses Penuh (Setara Admin)</p>
+                          <p className="text-muted-foreground">
+                            {isSelectedUserDelegatedAdmin
+                              ? "Pengguna ini memiliki delegasi Akses Setara Admin, sehingga seluruh menu dan aksi modul aktif secara otomatis."
+                              : (
+                                <>
+                                  Jabatan <span className="font-medium text-foreground">Menteri Sistem & Digital</span>{" "}
+                                  otomatis memiliki seluruh akses menu dan aksi modul layaknya Super Admin, sehingga tidak perlu didelegasikan manual.
+                                </>
+                              )}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   ) : (
                     <>
+                      {/* Admin-only toggle to grant admin-equivalent access to a user */}
+                      {mode === "user" && isCurrentUserAdmin && selectedProfile && (
+                        <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/40 p-4">
+                          <div className="space-y-1 min-w-0">
+                            <p className="text-sm font-semibold flex items-center gap-2">
+                              <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                              Akses Setara Admin
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Aktifkan jika pengguna ini perlu seluruh hak akses setara Super Admin (semua menu, aksi modul, dan pengelolaan sistem).
+                            </p>
+                          </div>
+                          <Switch
+                            checked={isSelectedUserDelegatedAdmin}
+                            disabled={isBusy}
+                            onCheckedChange={(checked) =>
+                              handleToggleAdminDelegation(selectedProfile.id, checked)
+                            }
+                            aria-label={`Akses setara admin untuk ${selectedProfile.full_name}`}
+                          />
+                        </div>
+                      )}
                       {/* Menu Permissions */}
                       <div className="space-y-4">
                         <div>

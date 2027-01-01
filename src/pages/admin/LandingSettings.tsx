@@ -61,7 +61,7 @@ type DeviceKey = keyof typeof DEVICE_PRESETS;
 
 export default function LandingSettings() {
   const { toast } = useToast();
-  const { role, pengurusTitle, isAdmin, isLoading: authLoading } = useAuth();
+  const { role, pengurusTitle, isAdmin, isLoading: authLoading, permissionsLoaded } = useAuth();
   const queryClient = useQueryClient();
   const [settings, setSettings] = useState<LandingSettingsMap>({});
   const [heroImageFile, setHeroImageFile] = useState<File | null>(null);
@@ -223,7 +223,7 @@ export default function LandingSettings() {
     });
   };
 
-  if (isLoading || authLoading) {
+  if (isLoading || authLoading || !permissionsLoaded) {
     return (
       <div className="min-h-screen bg-background p-6 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
